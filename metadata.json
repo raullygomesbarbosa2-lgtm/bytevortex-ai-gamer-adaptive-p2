@@ -1,0 +1,8 @@
+{
+  "name": "ByteVortex AI Gamer",
+  "description": "Plataforma completa de emulação retrô clássica, ROM Checker inteligente, inteligência artificial gamer com aprendizado por reforço, campeonatos oficiais e juiz virtual.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

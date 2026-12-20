@@ -1,0 +1,1210 @@
+import type { Nostalgist } from 'nostalgist';
+import { RetroSystemId } from '../types/bytevortex';
+import { FighterDistance, P2VisionAnalyzer } from './p2VisionAnalyzer';
+
+export type P2AiTier = 'treino' | 'desafiante' | 'champion' | 'apelao' | 'monstro' | 'omega';
+export type P2Facing = 'left' | 'right';
+export type P2GenreProfile = 'auto' | 'luta' | 'arcade_acao' | 'esporte_corrida' | 'plataforma_geral';
+
+export type P2StrategyId =
+  | 'cacar_magia'
+  | 'anti_aereo'
+  | 'quebra_defesa'
+  | 'pressao_total'
+  | 'fechar_tela';
+
+export type P1StyleId =
+  | 'estudando'
+  | 'zoner_magia'
+  | 'porrada'
+  | 'pulador'
+  | 'retranca';
+
+export interface P2AutoState {
+  facing: P2Facing;
+  distance: FighterDistance;
+  strategy: P2StrategyId;
+  strategyLabel: string;
+  p1Style: P1StyleId;
+  p1StyleLabel: string;
+  activeButtonsText: string;
+  visionActive: boolean;
+  sideConfidence: number;
+  projectileAlert: boolean;
+  fireballThreat: number;
+  moveLabel: string;
+}
+
+export const P1_STYLE_LABELS: Record<P1StyleId, string> = {
+  estudando: 'Estudando P1',
+  zoner_magia: 'Magia/Zoner',
+  porrada: 'Porrada',
+  pulador: 'Pulador',
+  retranca: 'Retranca',
+};
+
+export interface P2ActionStep {
+  buttons: string[];
+  /** Duração exata em ms (preservada para que os núcleos 60fps NÃO percam nenhum comando de especial!) */
+  holdMs: number;
+  waitAfterMs: number;
+}
+
+export interface P2MoveMeta {
+  id: string;
+  label: string;
+  role: P2StrategyId;
+  priority: 1 | 2 | 3; // 1 = avanço, 2 = especial/combo protegido, 3 = pulo diagonal protegido
+  usesJump?: boolean;
+  weight: Record<P2AiTier, number>;
+  steps: (fwd: string, back: string) => P2ActionStep[];
+}
+
+interface P1InputEvent {
+  button: string;
+  at: number;
+}
+
+type P1ActionClass = 'attack' | 'jump' | 'guard' | 'left' | 'right' | 'other';
+type P1TransitionTable = Record<string, Partial<Record<P1ActionClass, number>>>;
+
+const P1_LEARNING_PREFIX = 'bytevortex_p2_p1_patterns_v1';
+
+function classifyP1Input(button: string): P1ActionClass {
+  if (ATTACK_BUTTONS.has(button)) return 'attack';
+  if (button === 'UP') return 'jump';
+  if (button === 'DOWN') return 'guard';
+  if (button === 'LEFT') return 'left';
+  if (button === 'RIGHT') return 'right';
+  return 'other';
+}
+
+function loadP1Transitions(genre: Exclude<P2GenreProfile, 'auto'>): P1TransitionTable {
+  try {
+    const raw = window.localStorage.getItem(`${P1_LEARNING_PREFIX}_${genre}`);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as P1TransitionTable)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+interface P1Profile {
+  fireballSpam: number; // 0..100
+  jumpTendency: number; // 0..100
+  turtleDefense: number; // 0..100
+  mashPressure: number; // 0..100
+}
+
+type CounterReason = 'visual_projectile' | 'fireball_input' | 'attack' | 'jump' | 'guard';
+
+const ATTACK_BUTTONS = new Set(['SQUARE', 'TRIANGLE', 'CIRCLE', 'CROSS', 'R1', 'R2', 'L1']);
+
+export const P2_STRATEGY_LABELS: Record<P2StrategyId, string> = {
+  cacar_magia: 'Anti-Magia',
+  anti_aereo: 'Anti-Aéreo',
+  quebra_defesa: 'Quebra-Defesa',
+  pressao_total: 'Pressão Colada',
+  fechar_tela: 'Caça Total',
+};
+
+export function detectRomGenre(title: string, system: RetroSystemId): Exclude<P2GenreProfile, 'auto'> {
+  const t = title.toLowerCase();
+  if (
+    /(street\s*fighter|ssf2|sf2|sfiii|sfa\d?|sftm|kof|king\s*of\s*fighters|kf2k|mortal\s*kombat|mk\d|fatal\s*fury|rbff|garou|samurai\s*shodown|samsho|art\s*of\s*fighting|\baof\d?|marvel|mvsc|msh|xmvsf|x-?men|darkstalkers|vsav|killer\s*instinct|tekken|virtua|world\s*heroes|\bwh2|\bwhp|last\s*blade|lastblad|guilty|power\s*instinct|primal\s*rage|clayfighter|dragon\s*ball|yuyu|gundam|waku|jojo|svc|rotd|matrim|kizuna|karnovr)/i.test(
+      t
+    )
+  ) {
+    return 'luta';
+  }
+  if (
+    /(metal\s*slug|mslug|contra|final\s*fight|streets\s*of\s*rage|bare\s*knuckle|cadillac|dino|tmnt|turtles|sunset\s*riders|double\s*dragon|captain\s*commando|punisher|alien|golden\s*axe|shock\s*troopers|r-?type|gradius|raiden|dodonpachi|194\d|aero\s*fighters|strikers|gunstar|mega\s*man)/i.test(
+      t
+    )
+  ) {
+    return 'arcade_acao';
+  }
+  if (
+    /(fifa|iss|superstar|soccer|futebol|pes|nba|jam|nfl|top\s*gear|mario\s*kart|f-?zero|outrun|rad\s*racer|rock\s*n\s*roll|micro\s*machines|windjammers|tennis|baseball|racing|rally|drift|gran|indy|speed)/i.test(
+      t
+    )
+  ) {
+    return 'esporte_corrida';
+  }
+  if (system === 'arcade') return 'luta';
+  return 'plataforma_geral';
+}
+
+// =========================================================================
+// BLOCOS EXATOS DE 60FPS (3 frames = ~50ms por direção! NUNCA mais perde especial!)
+// =========================================================================
+const M = 50; // ~3 frames a 60Hz — janela perfeita para SNES, Neo Geo, CPS2, Mega Drive, GBA
+
+const chaseSteps = (fwd: string, runMs = 500): P2ActionStep[] => [
+  { buttons: [fwd], holdMs: runMs, waitAfterMs: 0 },
+];
+
+// Meia-lua pra frente (QCF): ↓ → ↘ → → + botão (Hadouken / Power Wave / Burning / Fireball)
+const qcfSpecial = (fwd: string, atk: string[]): P2ActionStep[] => [
+  { buttons: ['down'], holdMs: M, waitAfterMs: 0 },
+  { buttons: ['down', fwd], holdMs: M, waitAfterMs: 0 },
+  { buttons: [fwd], holdMs: M, waitAfterMs: 0 },
+  { buttons: [fwd, ...atk], holdMs: 105, waitAfterMs: 16 },
+];
+
+// Meia-lua pra trás (QCB): ↓ → ↙ → ← + botão (Tatsumaki / Hurricane / Passa por magia!)
+const qcbSpecial = (back: string, atk: string[]): P2ActionStep[] => [
+  { buttons: ['down'], holdMs: M, waitAfterMs: 0 },
+  { buttons: ['down', back], holdMs: M, waitAfterMs: 0 },
+  { buttons: [back], holdMs: M, waitAfterMs: 0 },
+  { buttons: [back, ...atk], holdMs: 110, waitAfterMs: 16 },
+];
+
+// Z-Motion / Dragon Punch (DP): → → ↓ → ↘ + botão (Shoryuken / Anti-Aéreo invencível!)
+const dpSpecial = (fwd: string, atk: string[]): P2ActionStep[] => [
+  { buttons: [fwd], holdMs: M, waitAfterMs: 0 },
+  { buttons: ['down'], holdMs: M, waitAfterMs: 0 },
+  { buttons: ['down', fwd], holdMs: 46, waitAfterMs: 0 },
+  { buttons: ['down', fwd, ...atk], holdMs: 115, waitAfterMs: 16 },
+];
+
+// Half-Circle Back (HCB): → ↘ ↓ ↙ ← + botão (Agarrão especial / Quebra-defesa)
+const hcbGrab = (fwd: string, back: string, atk: string[]): P2ActionStep[] => [
+  { buttons: [fwd], holdMs: 46, waitAfterMs: 0 },
+  { buttons: ['down', fwd], holdMs: 46, waitAfterMs: 0 },
+  { buttons: ['down'], holdMs: 46, waitAfterMs: 0 },
+  { buttons: ['down', back], holdMs: 46, waitAfterMs: 0 },
+  { buttons: [back, ...atk], holdMs: 115, waitAfterMs: 16 },
+];
+
+// Salto DIAGONAL GARANTIDO (frente segurado ANTES de subir e durante toda a descida!)
+const diagonalJumpIn = (fwd: string, airMs = 235): P2ActionStep[] => [
+  { buttons: [fwd], holdMs: 90, waitAfterMs: 0 },
+  { buttons: [fwd, 'up'], holdMs: airMs, waitAfterMs: 0 },
+  { buttons: [fwd, 'a'], holdMs: 140, waitAfterMs: 0 },
+  { buttons: [fwd, 'x'], holdMs: 95, waitAfterMs: 0 },
+  { buttons: [fwd], holdMs: 130, waitAfterMs: 0 },
+];
+
+// =========================================================================
+// 1. PLAYBOOK: LUTA — ESTRATEGISTA CAMPEÃO (SNES, Arcade, Mega Drive, GBA)
+// =========================================================================
+const FIGHTER_MOVES: P2MoveMeta[] = [
+  {
+    id: 'master_qcf_trap_chase',
+    label: 'Especial (↓↘→) + Avança Atrás da Magia',
+    role: 'cacar_magia',
+    priority: 2,
+    weight: { treino: 10, desafiante: 20, champion: 36, apelao: 52, monstro: 72, omega: 92 },
+    steps: (fwd) => [
+      ...qcfSpecial(fwd, ['x']),
+      ...chaseSteps(fwd, 440),
+      { buttons: [fwd, 'b'], holdMs: 65, waitAfterMs: 10 },
+      { buttons: ['down', fwd, 'a'], holdMs: 95, waitAfterMs: 16 },
+    ],
+  },
+  {
+    id: 'master_diagonal_jump_combo',
+    label: 'Pula Diagonal + Voadora + Combo + Especial',
+    role: 'cacar_magia',
+    priority: 3,
+    usesJump: true,
+    weight: { treino: 8, desafiante: 18, champion: 32, apelao: 48, monstro: 68, omega: 90 },
+    steps: (fwd) => [
+      ...diagonalJumpIn(fwd, 235),
+      { buttons: [fwd, 'y'], holdMs: 70, waitAfterMs: 0 },
+      { buttons: [fwd, 'x'], holdMs: 85, waitAfterMs: 0 },
+      ...qcfSpecial(fwd, ['x']),
+    ],
+  },
+  {
+    id: 'master_qcb_hurricane_rush',
+    label: 'Especial Giratório (↓↙←) Fura-Magia',
+    role: 'cacar_magia',
+    priority: 2,
+    weight: { treino: 6, desafiante: 14, champion: 26, apelao: 40, monstro: 56, omega: 74 },
+    steps: (fwd, back) => [
+      ...qcbSpecial(back, ['a']),
+      ...chaseSteps(fwd, 320),
+      { buttons: ['down', fwd, 'a'], holdMs: 95, waitAfterMs: 16 },
+    ],
+  },
+  {
+    id: 'master_sprint_blind_mixup',
+    label: 'Corre + Mixup Alto/Baixo + DP',
+    role: 'fechar_tela',
+    priority: 1,
+    weight: { treino: 14, desafiante: 24, champion: 38, apelao: 54, monstro: 76, omega: 96 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 520),
+      { buttons: [fwd, 'b'], holdMs: 65, waitAfterMs: 8 },
+      { buttons: ['down', fwd, 'y'], holdMs: 70, waitAfterMs: 8 },
+      { buttons: ['down', fwd, 'a'], holdMs: 95, waitAfterMs: 0 },
+      ...dpSpecial(fwd, ['x']),
+    ],
+  },
+  {
+    id: 'master_charge_punish',
+    label: 'Bloqueio + Golpe de Carga (Sonic/Psycho/Flash)',
+    role: 'cacar_magia',
+    priority: 2,
+    weight: { treino: 4, desafiante: 12, champion: 22, apelao: 32, monstro: 44, omega: 58 },
+    steps: (fwd, back) => [
+      { buttons: ['down', back], holdMs: 560, waitAfterMs: 0 },
+      { buttons: [fwd, 'x'], holdMs: 110, waitAfterMs: 12 },
+      ...chaseSteps(fwd, 280),
+      { buttons: ['up', fwd, 'a'], holdMs: 170, waitAfterMs: 14 },
+    ],
+  },
+  {
+    id: 'master_dp_anti_air',
+    label: 'Avança + Shoryuken / DP Invencível',
+    role: 'anti_aereo',
+    priority: 2,
+    weight: { treino: 8, desafiante: 18, champion: 30, apelao: 44, monstro: 62, omega: 82 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 260),
+      ...dpSpecial(fwd, ['x', 'y']),
+      ...chaseSteps(fwd, 200),
+    ],
+  },
+  {
+    id: 'master_tick_throw_hcb',
+    label: 'Corre + Jab + Quebra-Defesa / Agarrão HCB',
+    role: 'quebra_defesa',
+    priority: 2,
+    weight: { treino: 4, desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 78 },
+    steps: (fwd, back) => [
+      ...chaseSteps(fwd, 460),
+      { buttons: ['down', fwd, 'b'], holdMs: 65, waitAfterMs: 12 },
+      ...hcbGrab(fwd, back, ['x', 'r']),
+    ],
+  },
+  {
+    id: 'master_overhead_low_blind',
+    label: 'Cega Defesa: Voadora + Rasteira + Especial',
+    role: 'quebra_defesa',
+    priority: 3,
+    usesJump: true,
+    weight: { treino: 6, desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 76 },
+    steps: (fwd) => [
+      ...diagonalJumpIn(fwd, 215),
+      { buttons: ['down', fwd, 'b'], holdMs: 68, waitAfterMs: 0 },
+      { buttons: ['down', fwd, 'a'], holdMs: 95, waitAfterMs: 0 },
+      ...qcfSpecial(fwd, ['a']),
+    ],
+  },
+  {
+    id: 'master_pointblank_super',
+    label: 'Hit-Confirm + SUPER COMBO (2x ↓↘→)',
+    role: 'pressao_total',
+    priority: 2,
+    weight: { treino: 4, desafiante: 14, champion: 26, apelao: 42, monstro: 62, omega: 84 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 280),
+      { buttons: [fwd, 'y'], holdMs: 70, waitAfterMs: 0 },
+      { buttons: [fwd, 'x'], holdMs: 85, waitAfterMs: 0 },
+      { buttons: ['down'], holdMs: 46, waitAfterMs: 0 },
+      { buttons: ['down', fwd], holdMs: 46, waitAfterMs: 0 },
+      { buttons: [fwd], holdMs: 44, waitAfterMs: 0 },
+      { buttons: ['down'], holdMs: 46, waitAfterMs: 0 },
+      { buttons: ['down', fwd], holdMs: 46, waitAfterMs: 0 },
+      { buttons: [fwd, 'x', 'y', 'a'], holdMs: 120, waitAfterMs: 16 },
+    ],
+  },
+  {
+    id: 'master_pressure_chain',
+    label: 'Pressão Colada: Jab → Forte → Cancel DP',
+    role: 'pressao_total',
+    priority: 2,
+    weight: { treino: 12, desafiante: 22, champion: 34, apelao: 48, monstro: 66, omega: 88 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 180),
+      { buttons: [fwd, 'b'], holdMs: 62, waitAfterMs: 8 },
+      { buttons: [fwd, 'y'], holdMs: 68, waitAfterMs: 8 },
+      { buttons: [fwd, 'x'], holdMs: 85, waitAfterMs: 0 },
+      ...dpSpecial(fwd, ['x']),
+    ],
+  },
+];
+
+// =========================================================================
+// 2. PLAYBOOK: ARCADE AÇÃO (Metal Slug, Contra, Final Fight, Beat 'em Up)
+// =========================================================================
+const ARCADE_ACTION_MOVES: P2MoveMeta[] = [
+  {
+    id: 'action_rush_fire',
+    label: 'Corre + Rajada + Especial Queima-Roupa',
+    role: 'fechar_tela',
+    priority: 1,
+    weight: { treino: 18, desafiante: 28, champion: 40, apelao: 54, monstro: 72, omega: 92 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 460),
+      { buttons: [fwd, 'y', 'b'], holdMs: 85, waitAfterMs: 10 },
+      { buttons: [fwd, 'x', 'a'], holdMs: 95, waitAfterMs: 10 },
+      { buttons: [fwd, 'r', 'l'], holdMs: 95, waitAfterMs: 12 },
+    ],
+  },
+  {
+    id: 'action_diag_jump_bomb',
+    label: 'Pula Diagonal + Tiro + Granada',
+    role: 'cacar_magia',
+    priority: 3,
+    usesJump: true,
+    weight: { treino: 12, desafiante: 22, champion: 34, apelao: 48, monstro: 64, omega: 82 },
+    steps: (fwd) => [
+      { buttons: [fwd], holdMs: 85, waitAfterMs: 0 },
+      { buttons: [fwd, 'up', 'y'], holdMs: 220, waitAfterMs: 0 },
+      { buttons: [fwd, 'a', 'r'], holdMs: 110, waitAfterMs: 0 },
+      { buttons: [fwd, 'x', 'b'], holdMs: 95, waitAfterMs: 14 },
+    ],
+  },
+  {
+    id: 'action_crouch_spray',
+    label: 'Avança Agachado + Especial',
+    role: 'pressao_total',
+    priority: 2,
+    weight: { treino: 16, desafiante: 22, champion: 28, apelao: 36, monstro: 48, omega: 60 },
+    steps: (fwd) => [
+      { buttons: ['down', fwd, 'y'], holdMs: 85, waitAfterMs: 10 },
+      { buttons: ['down', fwd, 'a', 'x'], holdMs: 95, waitAfterMs: 10 },
+      { buttons: [fwd, 'b', 'r'], holdMs: 85, waitAfterMs: 14 },
+    ],
+  },
+];
+
+// =========================================================================
+// 3. PLAYBOOK: ESPORTES / CORRIDA
+// =========================================================================
+const SPORTS_RACING_MOVES: P2MoveMeta[] = [
+  {
+    id: 'max_turbo_drive',
+    label: 'Turbo Máximo + Pressão Total',
+    role: 'fechar_tela',
+    priority: 1,
+    weight: { treino: 22, desafiante: 30, champion: 40, apelao: 52, monstro: 68, omega: 88 },
+    steps: (fwd) => [
+      { buttons: [fwd, 'a', 'b', 'r'], holdMs: 280, waitAfterMs: 0 },
+      { buttons: [fwd, 'a', 'x', 'y'], holdMs: 180, waitAfterMs: 0 },
+      { buttons: [fwd, 'a', 'b', 'l'], holdMs: 180, waitAfterMs: 10 },
+    ],
+  },
+  {
+    id: 'power_shot_tackle',
+    label: 'Persegue + Carrinho / Chute Bomba',
+    role: 'pressao_total',
+    priority: 2,
+    weight: { treino: 18, desafiante: 24, champion: 32, apelao: 44, monstro: 60, omega: 80 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 320),
+      { buttons: [fwd, 'x', 'r'], holdMs: 105, waitAfterMs: 10 },
+      { buttons: [fwd, 'a', 'y'], holdMs: 105, waitAfterMs: 10 },
+      { buttons: [fwd, 'b', 'l'], holdMs: 95, waitAfterMs: 12 },
+    ],
+  },
+];
+
+// =========================================================================
+// 4. PLAYBOOK: UNIVERSAL (Funciona em qualquer ROM / qualquer núcleo!)
+// =========================================================================
+const UNIVERSAL_MOVES: P2MoveMeta[] = [
+  {
+    id: 'omni_sprint_attack',
+    label: 'Caça Total + Especial Universal',
+    role: 'fechar_tela',
+    priority: 1,
+    weight: { treino: 20, desafiante: 28, champion: 38, apelao: 52, monstro: 72, omega: 92 },
+    steps: (fwd) => [
+      ...chaseSteps(fwd, 460),
+      { buttons: [fwd, 'y', 'b'], holdMs: 85, waitAfterMs: 10 },
+      { buttons: [fwd, 'x', 'a'], holdMs: 95, waitAfterMs: 10 },
+      ...qcfSpecial(fwd, ['x']),
+    ],
+  },
+  {
+    id: 'omni_diag_jump_special',
+    label: 'Pula Diagonal + Ataque Aéreo + Especial',
+    role: 'cacar_magia',
+    priority: 3,
+    usesJump: true,
+    weight: { treino: 14, desafiante: 22, champion: 30, apelao: 42, monstro: 58, omega: 78 },
+    steps: (fwd) => [
+      ...diagonalJumpIn(fwd, 215),
+      { buttons: [fwd, 'a', 'x'], holdMs: 95, waitAfterMs: 10 },
+    ],
+  },
+  {
+    id: 'omni_qcf_pressure',
+    label: 'Especial Direto + Pressão Colada',
+    role: 'pressao_total',
+    priority: 2,
+    weight: { treino: 12, desafiante: 20, champion: 30, apelao: 42, monstro: 58, omega: 76 },
+    steps: (fwd) => [
+      ...qcfSpecial(fwd, ['x', 'a']),
+      ...chaseSteps(fwd, 320),
+      { buttons: [fwd, 'r', 'l'], holdMs: 95, waitAfterMs: 12 },
+    ],
+  },
+];
+
+function getPlaybook(genre: Exclude<P2GenreProfile, 'auto'>): P2MoveMeta[] {
+  switch (genre) {
+    case 'luta':
+      return FIGHTER_MOVES;
+    case 'arcade_acao':
+      return ARCADE_ACTION_MOVES;
+    case 'esporte_corrida':
+      return SPORTS_RACING_MOVES;
+    case 'plataforma_geral':
+    default:
+      return UNIVERSAL_MOVES;
+  }
+}
+
+function pickStrategicMove(
+  moves: P2MoveMeta[],
+  tier: P2AiTier,
+  strategy: P2StrategyId,
+  lastId: string | null,
+  allowJump: boolean
+): P2MoveMeta {
+  const valid = moves.filter((m) => m.weight[tier] > 0 && (allowJump || !m.usesJump));
+  const pool = valid.length > 0 ? valid : moves.filter((m) => !m.usesJump);
+  const finalPool = pool.length > 0 ? pool : moves;
+  const candidates = finalPool.length > 1 ? finalPool.filter((m) => m.id !== lastId) : finalPool;
+
+  const weighted = candidates.map((m) => ({
+    move: m,
+    score: m.weight[tier] * (m.role === strategy ? 4.8 : 1.0),
+  }));
+  const total = weighted.reduce((acc, item) => acc + item.score, 0);
+  let r = Math.random() * total;
+  for (const item of weighted) {
+    r -= item.score;
+    if (r <= 0) return item.move;
+  }
+  return candidates[0];
+}
+
+export class Player2AiController {
+  private timers: number[] = [];
+  private visionTimer: number | null = null;
+  private heldButtons = new Set<string>();
+  private running = false;
+  private currentPriority = 0;
+  private pendingCounter: CounterReason | null = null;
+  private lastCounterAt = 0;
+  private inAirUntil = 0;
+  private jumpCooldownUntil = 0;
+  private lastMoveId: string | null = null;
+  private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
+
+  private activeTier: P2AiTier = 'omega';
+  private activeFacing: P2Facing = 'left'; // 100% automático (P2 na Direita atacando para ←)
+  private activeGenre: Exclude<P2GenreProfile, 'auto'> = 'luta';
+  private activeDistance: FighterDistance = 'medio';
+  private activeStrategy: P2StrategyId = 'fechar_tela';
+  private activeP1Style: P1StyleId = 'estudando';
+  private visionActive = false;
+  private sideConfidence = 60;
+  private projectileAlert = false;
+
+  private p1History: P1InputEvent[] = [];
+  private p1Transitions: P1TransitionTable = {};
+  private p1TransitionsSinceSave = 0;
+  private profile: P1Profile = {
+    fireballSpam: 0,
+    jumpTendency: 0,
+    turtleDefense: 0,
+    mashPressure: 0,
+  };
+
+  private vision = new P2VisionAnalyzer();
+  private getInstance: () => Nostalgist | null;
+  private getCanvas: () => HTMLCanvasElement | null;
+  private onAutoStateChange?: (state: P2AutoState) => void;
+
+  constructor(
+    getInstance: () => Nostalgist | null,
+    getCanvas: () => HTMLCanvasElement | null,
+    onAutoStateChange?: (state: P2AutoState) => void
+  ) {
+    this.getInstance = getInstance;
+    this.getCanvas = getCanvas;
+    this.onAutoStateChange = onAutoStateChange;
+  }
+
+  private formatHeldButtons(): string {
+    if (this.heldButtons.size === 0) return '—';
+    const map: Record<string, string> = {
+      left: '←',
+      right: '→',
+      up: '↑',
+      down: '↓',
+      a: 'HK',
+      b: 'LK',
+      x: 'HP',
+      y: 'LP',
+      l: 'MP',
+      r: 'MK',
+      start: 'ST',
+      select: 'CO',
+    };
+    return Array.from(this.heldButtons)
+      .map((b) => map[b] ?? b.toUpperCase())
+      .join('+');
+  }
+
+  private computeP1Style(): P1StyleId {
+    const { fireballSpam, jumpTendency, turtleDefense, mashPressure } = this.profile;
+    const max = Math.max(fireballSpam, jumpTendency, turtleDefense, mashPressure);
+    if (max < 22) return 'estudando';
+    if (fireballSpam >= max - 6 && fireballSpam >= 24) return 'zoner_magia';
+    if (jumpTendency >= max && jumpTendency >= 30) return 'pulador';
+    if (turtleDefense >= max && turtleDefense >= 30) return 'retranca';
+    return 'porrada';
+  }
+
+  private emitState(moveLabel?: string): void {
+    if (moveLabel) this.lastMoveLabel = moveLabel;
+    this.activeP1Style = this.computeP1Style();
+    this.onAutoStateChange?.({
+      facing: this.activeFacing,
+      distance: this.activeDistance,
+      strategy: this.activeStrategy,
+      strategyLabel: P2_STRATEGY_LABELS[this.activeStrategy],
+      p1Style: this.activeP1Style,
+      p1StyleLabel: P1_STYLE_LABELS[this.activeP1Style],
+      activeButtonsText: this.formatHeldButtons(),
+      visionActive: this.visionActive,
+      sideConfidence: this.sideConfidence,
+      projectileAlert: this.projectileAlert,
+      fireballThreat: Math.round(this.profile.fireballSpam),
+      moveLabel: this.lastMoveLabel,
+    });
+  }
+
+  private schedule(fn: () => void, ms: number): void {
+    const id = window.setTimeout(() => {
+      this.timers = this.timers.filter((t) => t !== id);
+      fn();
+    }, ms);
+    this.timers.push(id);
+  }
+
+  private clearTimers(): void {
+    this.timers.forEach((id) => window.clearTimeout(id));
+    this.timers = [];
+  }
+
+  private stopVisionLoop(): void {
+    if (this.visionTimer !== null) {
+      window.clearInterval(this.visionTimer);
+      this.visionTimer = null;
+    }
+  }
+
+  private startVisionLoop(): void {
+    this.stopVisionLoop();
+    this.visionTimer = window.setInterval(() => {
+      if (!this.running) return;
+      this.tickVisionAndStrategy();
+    }, 150);
+  }
+
+  private decayProfile(): void {
+    this.profile.fireballSpam = Math.max(0, this.profile.fireballSpam - 1.8);
+    this.profile.jumpTendency = Math.max(0, this.profile.jumpTendency - 2.2);
+    this.profile.turtleDefense = Math.max(0, this.profile.turtleDefense - 2.0);
+    this.profile.mashPressure = Math.max(0, this.profile.mashPressure - 2.4);
+  }
+
+  private learnP1Transition(button: string): void {
+    const next = classifyP1Input(button);
+    const prior = this.p1History.slice(-2).map((event) => classifyP1Input(event.button));
+    const context = prior.length === 2 ? `${prior[0]}>${prior[1]}` : prior.length === 1 ? `START>${prior[0]}` : 'START>START';
+    const row = (this.p1Transitions[context] ??= {});
+    row[next] = Math.min(100, (row[next] ?? 0) + 1);
+    this.p1TransitionsSinceSave += 1;
+    if (this.p1TransitionsSinceSave >= 4) this.saveP1Transitions();
+  }
+
+  private saveP1Transitions(): void {
+    try {
+      window.localStorage.setItem(
+        `${P1_LEARNING_PREFIX}_${this.activeGenre}`,
+        JSON.stringify(this.p1Transitions)
+      );
+      this.p1TransitionsSinceSave = 0;
+    } catch {
+      // IA continua funcionando na partida atual se o armazenamento estiver bloqueado/cheio.
+    }
+  }
+
+  private predictP1NextAction(): { action: P1ActionClass; confidence: number } | null {
+    if (this.p1History.length < 2) return null;
+    const recent = this.p1History.slice(-2).map((event) => classifyP1Input(event.button));
+    const row = this.p1Transitions[`${recent[0]}>${recent[1]}`];
+    if (!row) return null;
+    const ranked = Object.entries(row).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
+    const [action, count] = ranked[0] ?? [];
+    const total = Object.values(row).reduce((sum, value) => sum + (value ?? 0), 0);
+    const confidence = total > 0 ? (count ?? 0) / total : 0;
+    if (!action || total < 4 || confidence < 0.55) return null;
+    return { action: action as P1ActionClass, confidence };
+  }
+
+  private chooseBestStrategy(): P2StrategyId {
+    // Aprende transições repetidas do P1 por estilo de jogo, sem rede ou serviço externo.
+    this.activeP1Style = this.computeP1Style();
+    if (this.projectileAlert || this.activeP1Style === 'zoner_magia' || this.profile.fireballSpam >= 24) {
+      return 'cacar_magia';
+    }
+    const prediction = this.predictP1NextAction();
+    if (prediction?.action === 'jump' && prediction.confidence >= 0.6) return 'anti_aereo';
+    if (prediction?.action === 'guard' && prediction.confidence >= 0.6) return 'quebra_defesa';
+    if (prediction?.action === 'attack' && prediction.confidence >= 0.6) return 'pressao_total';
+    if (this.activeP1Style === 'pulador' || this.profile.jumpTendency >= 34) {
+      return 'anti_aereo';
+    }
+    if (this.activeP1Style === 'retranca' || this.profile.turtleDefense >= 34) {
+      return 'quebra_defesa';
+    }
+    if (
+      this.activeDistance === 'colado' ||
+      this.activeP1Style === 'porrada' ||
+      this.profile.mashPressure >= 30
+    ) {
+      return 'pressao_total';
+    }
+    return 'fechar_tela';
+  }
+
+  private tickVisionAndStrategy(): void {
+    this.decayProfile();
+    const snap = this.vision.sample(this.getCanvas());
+    this.visionActive = snap.valid;
+    this.sideConfidence = snap.sideConfidence;
+    this.activeDistance = snap.distance;
+    this.projectileAlert = snap.projectileIncoming;
+
+    const now = performance.now();
+    // Protege salto diagonal no ar E especiais em andamento para NÃO perder golpe!
+    if (now < this.inAirUntil) {
+      this.emitState();
+      return;
+    }
+
+    const facingChanged = snap.detectedFacing !== this.activeFacing;
+    this.activeFacing = snap.detectedFacing;
+
+    if (snap.projectileIncoming) {
+      this.profile.fireballSpam = Math.min(100, this.profile.fireballSpam + 34);
+    }
+
+    this.activeStrategy = this.chooseBestStrategy();
+
+    if (facingChanged || snap.crossoverDetected) {
+      this.pendingCounter = null;
+      this.currentPriority = 0;
+      this.clearTimers();
+      this.releaseAll();
+      this.emitState(
+        `AUTO virou → P2 na ${this.activeFacing === 'left' ? 'Direita' : 'Esquerda'}!`
+      );
+      this.scheduleNextCycle();
+      return;
+    }
+
+    if (
+      snap.projectileIncoming &&
+      (this.activeTier === 'omega' ||
+        this.activeTier === 'monstro' ||
+        this.activeTier === 'apelao' ||
+        this.activeTier === 'champion') &&
+      now - this.lastCounterAt >= 280
+    ) {
+      this.requestCounter('visual_projectile');
+      return;
+    }
+
+    this.emitState();
+  }
+
+  private pressP2(btn: string, down: boolean): void {
+    const inst = this.getInstance();
+    if (!inst) return;
+    try {
+      if (down) {
+        if (!this.heldButtons.has(btn)) {
+          this.heldButtons.add(btn);
+          inst.pressDown({ button: btn, player: 2 });
+        }
+      } else {
+        if (this.heldButtons.has(btn)) {
+          this.heldButtons.delete(btn);
+          inst.pressUp({ button: btn, player: 2 });
+        }
+      }
+    } catch {
+      // ignora se núcleo reiniciou ou encerrou
+    }
+  }
+
+  public releaseAll(): void {
+    const buttons = Array.from(this.heldButtons);
+    this.heldButtons.clear();
+    const inst = this.getInstance();
+    if (!inst) return;
+    buttons.forEach((btn) => {
+      try {
+        inst.pressUp({ button: btn, player: 2 });
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  public stop(): void {
+    this.saveP1Transitions();
+    this.running = false;
+    this.currentPriority = 0;
+    this.pendingCounter = null;
+    this.inAirUntil = 0;
+    this.jumpCooldownUntil = 0;
+    this.p1History = [];
+    this.projectileAlert = false;
+    this.stopVisionLoop();
+    this.clearTimers();
+    this.releaseAll();
+    this.emitState('P2 parado');
+  }
+
+  public isRunning(): boolean {
+    return this.running;
+  }
+
+  private getFacingDirections(): { fwd: string; back: string } {
+    const lookingLeft = this.activeFacing === 'left';
+    return {
+      fwd: lookingLeft ? 'left' : 'right',
+      back: lookingLeft ? 'right' : 'left',
+    };
+  }
+
+  private getPauseBetweenMs(): number {
+    switch (this.activeTier) {
+      case 'omega':
+        return 4;
+      case 'monstro':
+        return 10 + Math.floor(Math.random() * 12);
+      case 'apelao':
+        return 25 + Math.floor(Math.random() * 25);
+      case 'champion':
+        return 60 + Math.floor(Math.random() * 60);
+      case 'desafiante':
+        return 140 + Math.floor(Math.random() * 120);
+      case 'treino':
+      default:
+        return 280 + Math.floor(Math.random() * 180);
+    }
+  }
+
+  /** Detecta se o P1 soltou magia (↓ →/← + atk) ou spam repetido de golpes */
+  private didP1CastFireball(now: number): boolean {
+    const recent = this.p1History.filter((e) => now - e.at <= 820);
+    const hasDown = recent.some((e) => e.button === 'DOWN');
+    const hasHorizontal = recent.some((e) => e.button === 'RIGHT' || e.button === 'LEFT');
+    const hasAttack = recent.some((e) => ATTACK_BUTTONS.has(e.button));
+    if (hasDown && hasHorizontal && hasAttack) return true;
+    const recentAttacks = recent.filter((e) => ATTACK_BUTTONS.has(e.button));
+    return recentAttacks.length >= 2;
+  }
+
+  /**
+   * Executor exato de 60fps: NÃO encolhe direcionais de especial para 22ms!
+   * Assim Hadouken, Shoryuken, Tatsumaki, Super Combo e Agarrão HCB SEMPRE saem na tela!
+   */
+  private executeSequence(
+    steps: P2ActionStep[],
+    label: string,
+    priority: 1 | 2 | 3,
+    onDone: () => void
+  ): void {
+    this.currentPriority = priority;
+    this.emitState(label);
+    const startAt = performance.now();
+    let cursorMs = 0;
+
+    const hasJumpStep = steps.some((s) => s.buttons.includes('up'));
+
+    for (let i = 0; i < steps.length; i += 1) {
+      const step = steps[i];
+      const nextStep = i + 1 < steps.length ? steps[i + 1] : null;
+      const hold = Math.max(40, step.holdMs);
+      const wait = Math.max(0, step.waitAfterMs);
+      const btns = step.buttons;
+      const keepOverlap = wait === 0 && nextStep !== null;
+
+      this.schedule(() => {
+        if (!this.running) return;
+        Array.from(this.heldButtons).forEach((held) => {
+          if (!btns.includes(held)) this.pressP2(held, false);
+        });
+        btns.forEach((b) => this.pressP2(b, true));
+      }, cursorMs);
+
+      if (!keepOverlap) {
+        this.schedule(() => {
+          btns.forEach((b) => this.pressP2(b, false));
+        }, cursorMs + hold);
+      } else if (nextStep) {
+        const toRelease = btns.filter((b) => !nextStep.buttons.includes(b));
+        if (toRelease.length > 0) {
+          this.schedule(() => {
+            toRelease.forEach((b) => this.pressP2(b, false));
+          }, cursorMs + hold);
+        }
+      }
+
+      cursorMs += hold + wait;
+    }
+
+    if (hasJumpStep) {
+      this.inAirUntil = Math.max(this.inAirUntil, startAt + Math.min(cursorMs, 680));
+      this.jumpCooldownUntil = Math.max(this.jumpCooldownUntil, startAt + 1150);
+    }
+
+    this.schedule(() => {
+      this.releaseAll();
+      this.currentPriority = 0;
+      onDone();
+    }, cursorMs + 4);
+  }
+
+  private getCounterPriority(reason: CounterReason): 2 | 3 {
+    if (reason === 'fireball_input' || reason === 'visual_projectile' || reason === 'jump') {
+      return 3;
+    }
+    return 2;
+  }
+
+  /**
+   * Nunca destrói um especial/pulo no meio da execução!
+   * Se estiver em avanço comum (prio 1), interrompe e pune na hora.
+   * Se estiver no meio de um especial/pulo (prio 2/3), guarda na fila para punir no frame seguinte!
+   */
+  private requestCounter(reason: CounterReason): void {
+    const now = performance.now();
+    const desiredPrio = this.getCounterPriority(reason);
+
+    if (this.currentPriority >= 2 || now < this.inAirUntil) {
+      // Guarda a reação mais urgente para soltar assim que o golpe atual terminar!
+      if (!this.pendingCounter || desiredPrio >= this.getCounterPriority(this.pendingCounter)) {
+        this.pendingCounter = reason;
+      }
+      return;
+    }
+
+    this.runCounter(reason);
+  }
+
+  private runCounter(reason: CounterReason): void {
+    const now = performance.now();
+    const { fwd, back } = this.getFacingDirections();
+    const canJumpNow = now >= this.jumpCooldownUntil;
+    let steps: P2ActionStep[] | null = null;
+    let label = '';
+    let priority: 2 | 3 = 2;
+
+    if (reason === 'visual_projectile' || reason === 'fireball_input') {
+      this.activeStrategy = 'cacar_magia';
+      if (this.activeGenre === 'luta') {
+        if (canJumpNow) {
+          priority = 3;
+          label = 'MESTRE: Pulou Diagonal sobre Magia + Combo + Especial!';
+          steps = [
+            ...diagonalJumpIn(fwd, 235),
+            { buttons: [fwd, 'y'], holdMs: 70, waitAfterMs: 0 },
+            { buttons: [fwd, 'x'], holdMs: 85, waitAfterMs: 0 },
+            ...qcfSpecial(fwd, ['x']),
+          ];
+        } else if (Math.random() < 0.5) {
+          priority = 2;
+          label = 'MESTRE: Contra-Especial (↓↘→) + Avanço Total!';
+          steps = [
+            ...qcfSpecial(fwd, ['x']),
+            ...chaseSteps(fwd, 440),
+            { buttons: ['down', fwd, 'a'], holdMs: 95, waitAfterMs: 12 },
+          ];
+        } else {
+          priority = 2;
+          label = 'MESTRE: Giratório (↓↙←) Fura-Magia!';
+          steps = [
+            ...qcbSpecial(back, ['a']),
+            ...chaseSteps(fwd, 320),
+            ...dpSpecial(fwd, ['x']),
+          ];
+        }
+      } else if (this.activeGenre === 'arcade_acao') {
+        if (canJumpNow) {
+          priority = 3;
+          label = 'MESTRE: Pulou Diagonal + Tiro/Granada!';
+          steps = [
+            { buttons: [fwd], holdMs: 85, waitAfterMs: 0 },
+            { buttons: [fwd, 'up', 'y'], holdMs: 220, waitAfterMs: 0 },
+            { buttons: [fwd, 'a', 'r', 'x'], holdMs: 115, waitAfterMs: 12 },
+          ];
+        } else {
+          priority = 2;
+          label = 'MESTRE: Avanço + Rajada Queima-Roupa!';
+          steps = [
+            ...chaseSteps(fwd, 380),
+            { buttons: [fwd, 'y', 'x', 'a'], holdMs: 100, waitAfterMs: 12 },
+          ];
+        }
+      } else {
+        if (canJumpNow) {
+          priority = 3;
+          label = 'MESTRE: Pulou Diagonal + Golpe!';
+          steps = [...diagonalJumpIn(fwd, 210), ...qcfSpecial(fwd, ['x'])];
+        } else {
+          priority = 2;
+          label = 'MESTRE: Especial Direto + Corrida!';
+          steps = [...qcfSpecial(fwd, ['x']), ...chaseSteps(fwd, 380)];
+        }
+      }
+    } else if (reason === 'jump') {
+      this.activeStrategy = 'anti_aereo';
+      priority = 2;
+      if (this.activeGenre === 'luta') {
+        label = 'MESTRE: Leu Pulo → Shoryuken / DP Anti-Aéreo!';
+        steps = [
+          ...chaseSteps(fwd, this.activeDistance === 'colado' ? 90 : 200),
+          ...dpSpecial(fwd, ['x', 'y']),
+        ];
+      } else {
+        label = 'MESTRE: Interceptação Aérea!';
+        steps = [...chaseSteps(fwd, 240), { buttons: [fwd, 'x', 'a'], holdMs: 105, waitAfterMs: 12 }];
+      }
+    } else if (reason === 'guard') {
+      this.activeStrategy = 'quebra_defesa';
+      priority = 2;
+      label = 'MESTRE: Cegou Defesa → Jab + Agarrão HCB!';
+      steps = [
+        ...chaseSteps(fwd, 320),
+        { buttons: ['down', fwd, 'b'], holdMs: 65, waitAfterMs: 10 },
+        ...hcbGrab(fwd, back, ['x', 'r']),
+      ];
+    } else if (reason === 'attack') {
+      this.activeStrategy = 'pressao_total';
+      priority = 2;
+      if (this.activeGenre === 'luta') {
+        if (this.activeDistance === 'longe' && canJumpNow) {
+          priority = 3;
+          label = 'MESTRE: Voadora Diagonal + Especial!';
+          steps = [...diagonalJumpIn(fwd, 225), ...qcfSpecial(fwd, ['x'])];
+        } else {
+          label = 'MESTRE: Counter DP + Especial Colado!';
+          steps = [
+            ...chaseSteps(fwd, this.activeDistance === 'colado' ? 80 : 240),
+            ...dpSpecial(fwd, ['x']),
+            ...qcfSpecial(fwd, ['a']),
+          ];
+        }
+      } else {
+        label = 'MESTRE: Contra-Ataque Total!';
+        steps = [
+          ...chaseSteps(fwd, 280),
+          { buttons: [fwd, 'x', 'y', 'a'], holdMs: 105, waitAfterMs: 12 },
+        ];
+      }
+    }
+
+    if (!steps) return;
+    this.lastCounterAt = now;
+    this.pendingCounter = null;
+    this.clearTimers();
+    this.releaseAll();
+
+    this.executeSequence(steps, label, priority, () => {
+      if (!this.running) return;
+      this.afterMoveFinished();
+    });
+  }
+
+  private afterMoveFinished(): void {
+    if (this.pendingCounter) {
+      const nextReason = this.pendingCounter;
+      this.pendingCounter = null;
+      this.runCounter(nextReason);
+      return;
+    }
+    this.schedule(() => this.scheduleNextCycle(), this.getPauseBetweenMs());
+  }
+
+  /**
+   * AUTO-LEITURA SEMPRE LIGADA:
+   * Lê magia, pulo, defesa e spam do P1 (toque DS4, teclado ou Bluetooth).
+   */
+  public notifyPlayer1Input(ds4Button: string, pressed: boolean): void {
+    if (!this.running || !pressed) return;
+
+    this.vision.notifyPlayer1Action(ds4Button);
+    const now = performance.now();
+    this.learnP1Transition(ds4Button);
+    this.p1History.push({ button: ds4Button, at: now });
+    if (this.p1History.length > 14) this.p1History.shift();
+
+    if (ds4Button === 'UP') {
+      this.profile.jumpTendency = Math.min(100, this.profile.jumpTendency + 24);
+    } else if (ds4Button === 'DOWN') {
+      this.profile.turtleDefense = Math.min(100, this.profile.turtleDefense + 18);
+    } else if (ATTACK_BUTTONS.has(ds4Button)) {
+      this.profile.mashPressure = Math.min(100, this.profile.mashPressure + 20);
+      if (this.didP1CastFireball(now)) {
+        this.profile.fireballSpam = Math.min(100, this.profile.fireballSpam + 38);
+      }
+    }
+
+    if (
+      this.activeTier !== 'omega' &&
+      this.activeTier !== 'monstro' &&
+      this.activeTier !== 'apelao' &&
+      this.activeTier !== 'champion'
+    ) {
+      return;
+    }
+
+    const minCooldown =
+      this.activeTier === 'omega'
+        ? 180
+        : this.activeTier === 'monstro'
+          ? 240
+          : this.activeTier === 'apelao'
+            ? 320
+            : 460;
+    if (now - this.lastCounterAt < minCooldown) return;
+
+    if (ATTACK_BUTTONS.has(ds4Button) && this.didP1CastFireball(now)) {
+      this.p1History = [];
+      this.requestCounter('fireball_input');
+      return;
+    }
+
+    if (ds4Button === 'UP' && this.activeGenre === 'luta') {
+      this.requestCounter('jump');
+      return;
+    }
+
+    if (
+      ds4Button === 'DOWN' &&
+      this.activeGenre === 'luta' &&
+      Math.random() < (this.activeTier === 'omega' ? 0.65 : 0.4)
+    ) {
+      this.requestCounter('guard');
+      return;
+    }
+
+    if (ATTACK_BUTTONS.has(ds4Button)) {
+      this.requestCounter('attack');
+    }
+  }
+
+  /** Insere ficha / SELECT exclusivamente no Player 2 (Arcade / Neo Geo) */
+  public insertCoinP2(): void {
+    this.emitState('P2 inseriu ficha (COIN/SELECT)');
+    this.pressP2('select', true);
+    this.schedule(() => this.pressP2('select', false), 140);
+  }
+
+  /** Pressiona START exclusivamente no Player 2 para entrar no modo Versus / 2P */
+  public joinAsPlayer2(): void {
+    this.emitState('P2 pressionou START para entrar');
+    this.pressP2('start', true);
+    this.schedule(() => this.pressP2('start', false), 150);
+  }
+
+  /** Escolhe um personagem automaticamente no cursor do Player 2 e confirma */
+  public pickRandomFighter(): void {
+    const dirs = ['up', 'down', 'left', 'right'];
+    const stepsCount = 2 + Math.floor(Math.random() * 5);
+    this.emitState('P2 escolhendo lutador...');
+
+    let elapsed = 0;
+    for (let i = 0; i < stepsCount; i += 1) {
+      const dir = dirs[Math.floor(Math.random() * dirs.length)];
+      this.schedule(() => this.pressP2(dir, true), elapsed);
+      this.schedule(() => this.pressP2(dir, false), elapsed + 100);
+      elapsed += 170;
+    }
+
+    this.schedule(() => this.pressP2('a', true), elapsed + 80);
+    this.schedule(() => this.pressP2('a', false), elapsed + 190);
+    this.schedule(() => this.pressP2('b', true), elapsed + 240);
+    this.schedule(() => this.pressP2('b', false), elapsed + 350);
+    this.schedule(() => this.pressP2('x', true), elapsed + 400);
+    this.schedule(() => this.pressP2('x', false), elapsed + 510);
+    this.schedule(() => this.pressP2('start', true), elapsed + 560);
+    this.schedule(() => this.pressP2('start', false), elapsed + 670);
+    this.schedule(() => this.emitState('P2 confirmou o lutador!'), elapsed + 700);
+  }
+
+  private scheduleNextCycle(): void {
+    if (!this.running || !this.getInstance()) {
+      this.stop();
+      return;
+    }
+
+    const now = performance.now();
+    this.activeStrategy = this.chooseBestStrategy();
+    const moves = getPlaybook(this.activeGenre);
+    const { fwd, back } = this.getFacingDirections();
+    const allowJump = now >= this.jumpCooldownUntil;
+    const move = pickStrategicMove(
+      moves,
+      this.activeTier,
+      this.activeStrategy,
+      this.lastMoveId,
+      allowJump
+    );
+    this.lastMoveId = move.id;
+
+    this.executeSequence(
+      move.steps(fwd, back),
+      `[${P2_STRATEGY_LABELS[this.activeStrategy]}] ${move.label}`,
+      move.priority,
+      () => {
+        if (!this.running) return;
+        this.afterMoveFinished();
+      }
+    );
+  }
+
+  public start(
+    tier: P2AiTier,
+    resolvedGenre: Exclude<P2GenreProfile, 'auto'> = 'luta'
+  ): void {
+    this.stop();
+    this.vision.reset();
+    this.activeTier = tier;
+    this.activeFacing = this.vision.getCurrentFacing();
+    this.activeGenre = resolvedGenre;
+    this.activeDistance = 'medio';
+    this.activeStrategy = 'fechar_tela';
+    this.currentPriority = 0;
+    this.pendingCounter = null;
+    this.inAirUntil = 0;
+    this.jumpCooldownUntil = 0;
+    this.profile = { fireballSpam: 0, jumpTendency: 0, turtleDefense: 0, mashPressure: 0 };
+    this.p1History = [];
+    this.p1Transitions = loadP1Transitions(resolvedGenre);
+    this.p1TransitionsSinceSave = 0;
+    this.running = true;
+    this.startVisionLoop();
+    this.scheduleNextCycle();
+  }
+}

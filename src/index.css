@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bv-bg: #050807;
+  --color-bv-surface: #0b110e;
+  --color-bv-elevated: #101915;
+  --color-bv-border: #1b2a22;
+  --color-bv-neon: #39ff14;
+  --color-bv-emerald: #22c55e;
+  --color-bv-muted: #8ca396;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #050807;
+    color: #ecf3ee;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #39ff14;
+    outline-offset: 2px;
+  }
+}
+
+.bv-neon-glow {
+  box-shadow: 0 0 24px -6px rgba(57, 255, 20, 0.28);
+}
+
+.bv-neon-border-glow {
+  box-shadow: inset 0 0 0 1px rgba(57, 255, 20, 0.35), 0 0 18px -6px rgba(57, 255, 20, 0.22);
+}
+
+.bv-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.24) 3px,
+    rgba(0, 0, 0, 0.24) 4px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
