@@ -67,6 +67,30 @@ interface P1InputEvent {
 
 type P1ActionClass = 'attack' | 'jump' | 'guard' | 'left' | 'right' | 'other';
 type P1TransitionTable = Record<string, Partial<Record<P1ActionClass, number>>>;
+type CompetitionResult = 'win' | 'loss';
+type CompetitionRecord = {
+  wins: number;
+  losses: number;
+  byStrategy: Partial<Record<P2StrategyId, { wins: number; losses: number }>>;
+};
+
+const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {} };
+const COMPETITION_PREFIX = 'bytevortex_p2_competition_v1';
+
+function loadCompetitionRecord(genre: Exclude<P2GenreProfile, 'auto'>): CompetitionRecord {
+  try {
+    const raw = window.localStorage.getItem(`${COMPETITION_PREFIX}_${genre}`);
+    if (!raw) return { ...DEFAULT_COMPETITION_RECORD, byStrategy: {} };
+    const parsed = JSON.parse(raw) as Partial<CompetitionRecord>;
+    return {
+      wins: Math.max(0, Number(parsed.wins) || 0),
+      losses: Math.max(0, Number(parsed.losses) || 0),
+      byStrategy: parsed.byStrategy && typeof parsed.byStrategy === 'object' ? parsed.byStrategy : {},
+    };
+  } catch {
+    return { ...DEFAULT_COMPETITION_RECORD, byStrategy: {} };
+  }
+}
 
 const P1_LEARNING_PREFIX = 'bytevortex_p2_p1_patterns_v1';
 
@@ -469,7 +493,8 @@ function pickStrategicMove(
   tier: P2AiTier,
   strategy: P2StrategyId,
   lastId: string | null,
-  allowJump: boolean
+  allowJump: boolean,
+  strategyMultiplier: (strategy: P2StrategyId) => number
 ): P2MoveMeta {
   const valid = moves.filter((m) => m.weight[tier] > 0 && (allowJump || !m.usesJump));
   const pool = valid.length > 0 ? valid : moves.filter((m) => !m.usesJump);
@@ -478,7 +503,7 @@ function pickStrategicMove(
 
   const weighted = candidates.map((m) => ({
     move: m,
-    score: m.weight[tier] * (m.role === strategy ? 4.8 : 1.0),
+    score: m.weight[tier] * (m.role === strategy ? 4.8 : 1.0) * strategyMultiplier(m.role),
   }));
   const total = weighted.reduce((acc, item) => acc + item.score, 0);
   let r = Math.random() * total;
@@ -500,6 +525,7 @@ export class Player2AiController {
   private inAirUntil = 0;
   private jumpCooldownUntil = 0;
   private lastMoveId: string | null = null;
+  private lastPlayedStrategy: P2StrategyId = 'fechar_tela';
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
 
   private activeTier: P2AiTier = 'omega';
@@ -1114,6 +1140,46 @@ export class Player2AiController {
     }
   }
 
+  /** Resultado informado pelo usuário; ajusta a seleção de estratégias entre partidas. */
+  public recordCompetitionResult(result: CompetitionResult): string {
+    const record = loadCompetitionRecord(this.activeGenre);
+    const strategy = this.lastPlayedStrategy;
+    const strategyRecord = (record.byStrategy[strategy] ??= { wins: 0, losses: 0 });
+    if (result === 'win') {
+      record.wins += 1;
+      strategyRecord.wins += 1;
+    } else {
+      record.losses += 1;
+      strategyRecord.losses += 1;
+    }
+    try {
+      window.localStorage.setItem(`${COMPETITION_PREFIX}_${this.activeGenre}`, JSON.stringify(record));
+    } catch {
+      // Resultado em memória não bloqueia o restante da partida.
+    }
+    const total = record.wins + record.losses;
+    const rate = total > 0 ? Math.round((record.wins / total) * 100) : 0;
+    const resultText = result === 'win' ? 'vitória' : 'derrota';
+    this.emitState(`Resultado anotado (${resultText}) · ${record.wins}V/${record.losses}D · ${rate}%`);
+    return `Resultado salvo: ${record.wins} vitórias, ${record.losses} derrotas (${rate}%). A IA ajusta o peso das estratégias deste gênero.`;
+  }
+
+  private strategyMultiplier(strategy: P2StrategyId): number {
+    const row = loadCompetitionRecord(this.activeGenre).byStrategy[strategy];
+    if (!row) return 1;
+    const samples = row.wins + row.losses;
+    if (samples < 3) return 1;
+    const smoothedWinRate = (row.wins + 2) / (samples + 4);
+    return 0.7 + smoothedWinRate * 0.6;
+  }
+
+  public getCompetitionRecordText(): string {
+    const record = loadCompetitionRecord(this.activeGenre);
+    const total = record.wins + record.losses;
+    const rate = total > 0 ? Math.round((record.wins / total) * 100) : 0;
+    return `COMP ${record.wins}V/${record.losses}D · ${rate}%`;
+  }
+
   /** Insere ficha / SELECT exclusivamente no Player 2 (Arcade / Neo Geo) */
   public insertCoinP2(): void {
     this.emitState('P2 inseriu ficha (COIN/SELECT)');
@@ -1182,9 +1248,11 @@ export class Player2AiController {
       this.activeTier,
       this.activeStrategy,
       this.lastMoveId,
-      allowJump
+      allowJump,
+      (moveStrategy) => this.strategyMultiplier(moveStrategy)
     );
     this.lastMoveId = move.id;
+    this.lastPlayedStrategy = move.role;
 
     this.executeSequence(
       move.steps(fwd, back),
