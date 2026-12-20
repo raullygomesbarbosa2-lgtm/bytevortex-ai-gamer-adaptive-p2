@@ -2,7 +2,7 @@ import type { Nostalgist } from 'nostalgist';
 import { RetroSystemId } from '../types/bytevortex';
 import { FighterDistance, P2VisionAnalyzer } from './p2VisionAnalyzer';
 
-export type P2AiTier = 'treino' | 'desafiante' | 'champion' | 'apelao' | 'monstro' | 'omega';
+export type P2AiTier = 'desafiante' | 'champion' | 'apelao' | 'monstro' | 'omega';
 export type P2Facing = 'left' | 'right';
 export type P2GenreProfile = 'auto' | 'luta' | 'arcade_acao' | 'esporte_corrida' | 'plataforma_geral';
 
@@ -237,7 +237,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Especial (↓↘→) + Avança Atrás da Magia',
     role: 'cacar_magia',
     priority: 2,
-    weight: { treino: 10, desafiante: 20, champion: 36, apelao: 52, monstro: 72, omega: 92 },
+    weight: { desafiante: 20, champion: 36, apelao: 52, monstro: 72, omega: 92 },
     steps: (fwd) => [
       ...qcfSpecial(fwd, ['x']),
       ...chaseSteps(fwd, 440),
@@ -251,7 +251,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     role: 'cacar_magia',
     priority: 3,
     usesJump: true,
-    weight: { treino: 8, desafiante: 18, champion: 32, apelao: 48, monstro: 68, omega: 90 },
+    weight: { desafiante: 18, champion: 32, apelao: 48, monstro: 68, omega: 90 },
     steps: (fwd) => [
       ...diagonalJumpIn(fwd, 235),
       { buttons: [fwd, 'y'], holdMs: 70, waitAfterMs: 0 },
@@ -264,7 +264,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Especial Giratório (↓↙←) Fura-Magia',
     role: 'cacar_magia',
     priority: 2,
-    weight: { treino: 6, desafiante: 14, champion: 26, apelao: 40, monstro: 56, omega: 74 },
+    weight: { desafiante: 14, champion: 26, apelao: 40, monstro: 56, omega: 74 },
     steps: (fwd, back) => [
       ...qcbSpecial(back, ['a']),
       ...chaseSteps(fwd, 320),
@@ -276,7 +276,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Corre + Mixup Alto/Baixo + DP',
     role: 'fechar_tela',
     priority: 1,
-    weight: { treino: 14, desafiante: 24, champion: 38, apelao: 54, monstro: 76, omega: 96 },
+    weight: { desafiante: 24, champion: 38, apelao: 54, monstro: 76, omega: 96 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 520),
       { buttons: [fwd, 'b'], holdMs: 65, waitAfterMs: 8 },
@@ -290,7 +290,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Bloqueio + Golpe de Carga (Sonic/Psycho/Flash)',
     role: 'cacar_magia',
     priority: 2,
-    weight: { treino: 4, desafiante: 12, champion: 22, apelao: 32, monstro: 44, omega: 58 },
+    weight: { desafiante: 12, champion: 22, apelao: 32, monstro: 44, omega: 58 },
     steps: (fwd, back) => [
       { buttons: ['down', back], holdMs: 560, waitAfterMs: 0 },
       { buttons: [fwd, 'x'], holdMs: 110, waitAfterMs: 12 },
@@ -303,7 +303,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Avança + Shoryuken / DP Invencível',
     role: 'anti_aereo',
     priority: 2,
-    weight: { treino: 8, desafiante: 18, champion: 30, apelao: 44, monstro: 62, omega: 82 },
+    weight: { desafiante: 18, champion: 30, apelao: 44, monstro: 62, omega: 82 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 260),
       ...dpSpecial(fwd, ['x', 'y']),
@@ -315,7 +315,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Corre + Jab + Quebra-Defesa / Agarrão HCB',
     role: 'quebra_defesa',
     priority: 2,
-    weight: { treino: 4, desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 78 },
+    weight: { desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 78 },
     steps: (fwd, back) => [
       ...chaseSteps(fwd, 460),
       { buttons: ['down', fwd, 'b'], holdMs: 65, waitAfterMs: 12 },
@@ -328,7 +328,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     role: 'quebra_defesa',
     priority: 3,
     usesJump: true,
-    weight: { treino: 6, desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 76 },
+    weight: { desafiante: 14, champion: 26, apelao: 40, monstro: 58, omega: 76 },
     steps: (fwd) => [
       ...diagonalJumpIn(fwd, 215),
       { buttons: ['down', fwd, 'b'], holdMs: 68, waitAfterMs: 0 },
@@ -341,7 +341,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Hit-Confirm + SUPER COMBO (2x ↓↘→)',
     role: 'pressao_total',
     priority: 2,
-    weight: { treino: 4, desafiante: 14, champion: 26, apelao: 42, monstro: 62, omega: 84 },
+    weight: { desafiante: 14, champion: 26, apelao: 42, monstro: 62, omega: 84 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 280),
       { buttons: [fwd, 'y'], holdMs: 70, waitAfterMs: 0 },
@@ -359,7 +359,7 @@ const FIGHTER_MOVES: P2MoveMeta[] = [
     label: 'Pressão Colada: Jab → Forte → Cancel DP',
     role: 'pressao_total',
     priority: 2,
-    weight: { treino: 12, desafiante: 22, champion: 34, apelao: 48, monstro: 66, omega: 88 },
+    weight: { desafiante: 22, champion: 34, apelao: 48, monstro: 66, omega: 88 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 180),
       { buttons: [fwd, 'b'], holdMs: 62, waitAfterMs: 8 },
@@ -379,7 +379,7 @@ const ARCADE_ACTION_MOVES: P2MoveMeta[] = [
     label: 'Corre + Rajada + Especial Queima-Roupa',
     role: 'fechar_tela',
     priority: 1,
-    weight: { treino: 18, desafiante: 28, champion: 40, apelao: 54, monstro: 72, omega: 92 },
+    weight: { desafiante: 28, champion: 40, apelao: 54, monstro: 72, omega: 92 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 460),
       { buttons: [fwd, 'y', 'b'], holdMs: 85, waitAfterMs: 10 },
@@ -393,7 +393,7 @@ const ARCADE_ACTION_MOVES: P2MoveMeta[] = [
     role: 'cacar_magia',
     priority: 3,
     usesJump: true,
-    weight: { treino: 12, desafiante: 22, champion: 34, apelao: 48, monstro: 64, omega: 82 },
+    weight: { desafiante: 22, champion: 34, apelao: 48, monstro: 64, omega: 82 },
     steps: (fwd) => [
       { buttons: [fwd], holdMs: 85, waitAfterMs: 0 },
       { buttons: [fwd, 'up', 'y'], holdMs: 220, waitAfterMs: 0 },
@@ -406,7 +406,7 @@ const ARCADE_ACTION_MOVES: P2MoveMeta[] = [
     label: 'Avança Agachado + Especial',
     role: 'pressao_total',
     priority: 2,
-    weight: { treino: 16, desafiante: 22, champion: 28, apelao: 36, monstro: 48, omega: 60 },
+    weight: { desafiante: 22, champion: 28, apelao: 36, monstro: 48, omega: 60 },
     steps: (fwd) => [
       { buttons: ['down', fwd, 'y'], holdMs: 85, waitAfterMs: 10 },
       { buttons: ['down', fwd, 'a', 'x'], holdMs: 95, waitAfterMs: 10 },
@@ -424,7 +424,7 @@ const SPORTS_RACING_MOVES: P2MoveMeta[] = [
     label: 'Turbo Máximo + Pressão Total',
     role: 'fechar_tela',
     priority: 1,
-    weight: { treino: 22, desafiante: 30, champion: 40, apelao: 52, monstro: 68, omega: 88 },
+    weight: { desafiante: 30, champion: 40, apelao: 52, monstro: 68, omega: 88 },
     steps: (fwd) => [
       { buttons: [fwd, 'a', 'b', 'r'], holdMs: 280, waitAfterMs: 0 },
       { buttons: [fwd, 'a', 'x', 'y'], holdMs: 180, waitAfterMs: 0 },
@@ -436,7 +436,7 @@ const SPORTS_RACING_MOVES: P2MoveMeta[] = [
     label: 'Persegue + Carrinho / Chute Bomba',
     role: 'pressao_total',
     priority: 2,
-    weight: { treino: 18, desafiante: 24, champion: 32, apelao: 44, monstro: 60, omega: 80 },
+    weight: { desafiante: 24, champion: 32, apelao: 44, monstro: 60, omega: 80 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 320),
       { buttons: [fwd, 'x', 'r'], holdMs: 105, waitAfterMs: 10 },
@@ -455,7 +455,7 @@ const UNIVERSAL_MOVES: P2MoveMeta[] = [
     label: 'Caça Total + Especial Universal',
     role: 'fechar_tela',
     priority: 1,
-    weight: { treino: 20, desafiante: 28, champion: 38, apelao: 52, monstro: 72, omega: 92 },
+    weight: { desafiante: 28, champion: 38, apelao: 52, monstro: 72, omega: 92 },
     steps: (fwd) => [
       ...chaseSteps(fwd, 460),
       { buttons: [fwd, 'y', 'b'], holdMs: 85, waitAfterMs: 10 },
@@ -469,7 +469,7 @@ const UNIVERSAL_MOVES: P2MoveMeta[] = [
     role: 'cacar_magia',
     priority: 3,
     usesJump: true,
-    weight: { treino: 14, desafiante: 22, champion: 30, apelao: 42, monstro: 58, omega: 78 },
+    weight: { desafiante: 22, champion: 30, apelao: 42, monstro: 58, omega: 78 },
     steps: (fwd) => [
       ...diagonalJumpIn(fwd, 215),
       { buttons: [fwd, 'a', 'x'], holdMs: 95, waitAfterMs: 10 },
@@ -480,7 +480,7 @@ const UNIVERSAL_MOVES: P2MoveMeta[] = [
     label: 'Especial Direto + Pressão Colada',
     role: 'pressao_total',
     priority: 2,
-    weight: { treino: 12, desafiante: 20, champion: 30, apelao: 42, monstro: 58, omega: 76 },
+    weight: { desafiante: 20, champion: 30, apelao: 42, monstro: 58, omega: 76 },
     steps: (fwd) => [
       ...qcfSpecial(fwd, ['x', 'a']),
       ...chaseSteps(fwd, 320),
@@ -541,6 +541,8 @@ export class Player2AiController {
   private jumpCooldownUntil = 0;
   private lastMoveId: string | null = null;
   private lastPlayedStrategy: P2StrategyId = 'fechar_tela';
+  private lastP1HorizontalDirection: 'left' | 'right' | null = null;
+  private lastP1HorizontalAt = 0;
   private strategiesUsedThisMatch = new Set<P2StrategyId>();
   private matchResultRecorded = false;
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
@@ -702,6 +704,9 @@ export class Player2AiController {
   }
 
   private chooseBestStrategy(): P2StrategyId {
+    // Beat 'em up: seguir a rolagem horizontal do jogador e manter pressão de avanço;
+    // contra-jogo de projétil/pulo/defesa é reservado aos jogos de luta.
+    if (this.activeGenre === 'arcade_acao') return 'fechar_tela';
     // Aprende transições repetidas do P1 por estilo de jogo, sem rede ou serviço externo.
     this.activeP1Style = this.computeP1Style();
     if (this.projectileAlert || this.activeP1Style === 'zoner_magia' || this.profile.fireballSpam >= 24) {
@@ -742,16 +747,16 @@ export class Player2AiController {
       return;
     }
 
-    const facingChanged = snap.detectedFacing !== this.activeFacing;
-    this.activeFacing = snap.detectedFacing;
+    const facingChanged = this.activeGenre === 'luta' && snap.detectedFacing !== this.activeFacing;
+    if (this.activeGenre === 'luta') this.activeFacing = snap.detectedFacing;
 
-    if (snap.projectileIncoming) {
+    if (this.activeGenre === 'luta' && snap.projectileIncoming) {
       this.profile.fireballSpam = Math.min(100, this.profile.fireballSpam + 34);
     }
 
     this.activeStrategy = this.chooseBestStrategy();
 
-    if (facingChanged || snap.crossoverDetected) {
+    if (this.activeGenre === 'luta' && (facingChanged || snap.crossoverDetected)) {
       this.pendingCounter = null;
       this.currentPriority = 0;
       this.clearTimers();
@@ -764,6 +769,7 @@ export class Player2AiController {
     }
 
     if (
+      this.activeGenre === 'luta' &&
       snap.projectileIncoming &&
       (this.activeTier === 'omega' ||
         this.activeTier === 'monstro' ||
@@ -832,6 +838,12 @@ export class Player2AiController {
   }
 
   private getFacingDirections(): { fwd: string; back: string } {
+    if (this.activeGenre === 'arcade_acao') {
+      const followsRecentInput =
+        this.lastP1HorizontalDirection && performance.now() - this.lastP1HorizontalAt <= 2600;
+      const fwd = followsRecentInput ? this.lastP1HorizontalDirection : 'right';
+      return { fwd, back: fwd === 'right' ? 'left' : 'right' };
+    }
     const lookingLeft = this.activeFacing === 'left';
     return {
       fwd: lookingLeft ? 'left' : 'right',
@@ -851,9 +863,8 @@ export class Player2AiController {
         return 60 + Math.floor(Math.random() * 60);
       case 'desafiante':
         return 140 + Math.floor(Math.random() * 120);
-      case 'treino':
       default:
-        return 280 + Math.floor(Math.random() * 180);
+        return 140 + Math.floor(Math.random() * 100);
     }
   }
 
@@ -1109,10 +1120,19 @@ export class Player2AiController {
       this.profile.turtleDefense = Math.min(100, this.profile.turtleDefense + 18);
     } else if (ATTACK_BUTTONS.has(ds4Button)) {
       this.profile.mashPressure = Math.min(100, this.profile.mashPressure + 20);
-      if (this.didP1CastFireball(now)) {
+      if (this.activeGenre === 'luta' && this.didP1CastFireball(now)) {
         this.profile.fireballSpam = Math.min(100, this.profile.fireballSpam + 38);
       }
     }
+
+    if (ds4Button === 'LEFT' || ds4Button === 'RIGHT') {
+      this.lastP1HorizontalDirection = ds4Button.toLowerCase() as 'left' | 'right';
+      this.lastP1HorizontalAt = now;
+    }
+
+    // Só o perfil de luta usa contras de projétil/pulo/bloqueio, que não
+    // fazem sentido em Final Fight, Metal Slug ou outros beat 'em ups.
+    if (this.activeGenre !== 'luta') return;
 
     if (
       this.activeTier !== 'omega' &&
@@ -1309,6 +1329,8 @@ export class Player2AiController {
     this.vision.reset();
     this.activeTier = tier;
     this.activeFacing = this.vision.getCurrentFacing();
+    this.lastP1HorizontalDirection = null;
+    this.lastP1HorizontalAt = 0;
     this.activeGenre = resolvedGenre;
     this.activeGameScope = makeGameScope(resolvedGenre, gameTitle);
     this.activeDistance = 'medio';
