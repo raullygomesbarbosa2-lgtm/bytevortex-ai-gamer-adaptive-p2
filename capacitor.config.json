@@ -1,0 +1,8 @@
+{
+  "appId": "com.bytevortex.aigamer",
+  "appName": "ByteVortex AI Gamer",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
