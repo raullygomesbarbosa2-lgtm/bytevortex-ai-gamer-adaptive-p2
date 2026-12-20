@@ -90,7 +90,6 @@ const KEY_TO_DS4: Record<string, Ds4ButtonId> = {
 };
 
 const P2_TIER_LABELS: Record<P2AiTier, string> = {
-  treino: 'Treino',
   desafiante: 'Desafiante',
   champion: 'Champion Pro',
   apelao: 'Apelão MAX',
@@ -1087,7 +1086,6 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
                       : 'border-[#22362B] text-[#39FF14]'
               }`}
             >
-              <option value="treino">Treino</option>
               <option value="desafiante">Desafiante</option>
               <option value="champion">Champion Pro</option>
               <option value="apelao">Apelão MAX</option>
