@@ -502,11 +502,11 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       p2AiRef.current?.stop();
       return;
     }
-    p2AiRef.current?.start(p2AiTier, resolvedP2Genre);
+    p2AiRef.current?.start(p2AiTier, resolvedP2Genre, rom.displayName);
     return () => {
       p2AiRef.current?.stop();
     };
-  }, [coreStatus, p2AiActive, p2AiTier, resolvedP2Genre, showP2AiBar]);
+  }, [coreStatus, p2AiActive, p2AiTier, resolvedP2Genre, rom.displayName, showP2AiBar]);
 
   const handleRestart = useCallback(() => {
     clearAiTimersAndRelease();
@@ -1025,7 +1025,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               disabled={!p2AiActive}
               onClick={() => flashNotice(p2AiRef.current?.recordCompetitionResult('win') ?? 'Ative a IA P2 para registrar o resultado.')}
               className="px-2 py-1 rounded-lg bg-[#102319] border border-[#39FF14]/50 text-[#9DFF8A] text-[11px] disabled:opacity-40"
-              title="Registra vitória do P2; o total fica salvo localmente e ajuda a ajustar as estratégias"
+              title="Registra manualmente a vitória do P2 nesta partida; salva estatística anual local por jogo e ajusta as estratégias usadas"
             >
               P2 venceu
             </button>
@@ -1034,7 +1034,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               disabled={!p2AiActive}
               onClick={() => flashNotice(p2AiRef.current?.recordCompetitionResult('loss') ?? 'Ative a IA P2 para registrar o resultado.')}
               className="px-2 py-1 rounded-lg bg-[#21120E] border border-[#70402A] text-orange-200 text-[11px] disabled:opacity-40"
-              title="Registra derrota do P2; o total fica salvo localmente e ajuda a ajustar as estratégias"
+              title="Registra manualmente a derrota do P2 nesta partida; salva estatística anual local por jogo e ajusta as estratégias usadas"
             >
               P2 perdeu
             </button>
