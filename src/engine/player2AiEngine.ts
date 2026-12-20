@@ -1128,29 +1128,42 @@ export class Player2AiController {
     this.schedule(() => this.pressP2('start', false), 150);
   }
 
-  /** Escolhe um personagem automaticamente no cursor do Player 2 e confirma */
-  public pickRandomFighter(): void {
-    const dirs = ['up', 'down', 'left', 'right'];
-    const stepsCount = 2 + Math.floor(Math.random() * 5);
-    this.emitState('P2 escolhendo lutador...');
-
-    let elapsed = 0;
-    for (let i = 0; i < stepsCount; i += 1) {
-      const dir = dirs[Math.floor(Math.random() * dirs.length)];
-      this.schedule(() => this.pressP2(dir, true), elapsed);
-      this.schedule(() => this.pressP2(dir, false), elapsed + 100);
-      elapsed += 170;
+  /**
+   * Troca o lutador do P2 depois de uma derrota: move o cursor uma posição
+   * desde o personagem anterior e confirma. Exige que o jogo tenha aberto sua
+   * tela de seleção e mantenha o cursor; menus/grades variam por ROM.
+   */
+  public pickDifferentFighterAfterLoss(): void {
+    const directions = ['right', 'down', 'left', 'up'] as const;
+    const key = `bytevortex_p2_last_roster_step_${this.activeGenre}`;
+    let last = -1;
+    try {
+      const value = Number(window.localStorage.getItem(key));
+      if (Number.isInteger(value) && value >= 0 && value < directions.length) last = value;
+    } catch {
+      // Se localStorage estiver indisponível, usa o primeiro passo nesta sessão.
+    }
+    const next = (last + 1) % directions.length;
+    const direction = directions[next];
+    try {
+      window.localStorage.setItem(key, String(next));
+    } catch {
+      // A seleção continua sem persistência entre partidas.
     }
 
-    this.schedule(() => this.pressP2('a', true), elapsed + 80);
-    this.schedule(() => this.pressP2('a', false), elapsed + 190);
-    this.schedule(() => this.pressP2('b', true), elapsed + 240);
-    this.schedule(() => this.pressP2('b', false), elapsed + 350);
-    this.schedule(() => this.pressP2('x', true), elapsed + 400);
-    this.schedule(() => this.pressP2('x', false), elapsed + 510);
-    this.schedule(() => this.pressP2('start', true), elapsed + 560);
-    this.schedule(() => this.pressP2('start', false), elapsed + 670);
-    this.schedule(() => this.emitState('P2 confirmou o lutador!'), elapsed + 700);
+    this.emitState(`P2 perdeu: avançando para outro lutador (${direction.toUpperCase()})...`);
+    this.pressP2(direction, true);
+    this.schedule(() => this.pressP2(direction, false), 140);
+    this.schedule(() => this.pressP2('a', true), 220);
+    this.schedule(() => this.pressP2('a', false), 340);
+    this.schedule(() => this.pressP2('start', true), 420);
+    this.schedule(() => this.pressP2('start', false), 560);
+    this.schedule(() => this.emitState('P2 confirmou o próximo lutador.'), 620);
+  }
+
+  /** Alias para seleção manual inicial do personagem P2. */
+  public pickRandomFighter(): void {
+    this.pickDifferentFighterAfterLoss();
   }
 
   private scheduleNextCycle(): void {
