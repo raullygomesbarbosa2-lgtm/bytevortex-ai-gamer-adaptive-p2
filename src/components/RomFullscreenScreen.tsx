@@ -174,7 +174,22 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
     p2AiRef.current = new Player2AiController(
       () => emulatorRef.current,
       () => canvasRef.current,
-      (state) => setP2AutoState(state)
+      (state) => setP2AutoState((prev) => {
+        const unchanged =
+          prev.facing === state.facing &&
+          prev.distance === state.distance &&
+          prev.strategy === state.strategy &&
+          prev.strategyLabel === state.strategyLabel &&
+          prev.p1Style === state.p1Style &&
+          prev.p1StyleLabel === state.p1StyleLabel &&
+          prev.activeButtonsText === state.activeButtonsText &&
+          prev.visionActive === state.visionActive &&
+          prev.sideConfidence === state.sideConfidence &&
+          prev.projectileAlert === state.projectileAlert &&
+          prev.fireballThreat === state.fireballThreat &&
+          prev.moveLabel === state.moveLabel;
+        return unchanged ? prev : state;
+      })
     );
   }
 
@@ -367,22 +382,23 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
         applyUncroppedCanvasStyle(canvas);
       }
 
-      if (coreStatus === 'running' && emulatorRef.current && canvas) {
+      // Não recria/redimensiona o framebuffer por reflow de botões ou estado da IA:
+      // isso podia piscar a imagem do emulador. O CSS mantém a proporção e ajusta a exibição.
+      // Só mudanças explícitas de janela/orientação/tela cheia redimensionam o núcleo.
+      if (forceResizeCore && coreStatus === 'running' && emulatorRef.current && canvas) {
         if (resizeTimerRef.current !== null) {
           window.clearTimeout(resizeTimerRef.current);
         }
-        const delay = forceResizeCore ? 120 : 200;
         resizeTimerRef.current = window.setTimeout(() => {
           const prev = lastResizedRef.current;
           if (
-            forceResizeCore ||
             Math.abs(prev.w - fitted.width) >= 12 ||
             Math.abs(prev.h - fitted.height) >= 12
           ) {
             lastResizedRef.current = { w: fitted.width, h: fitted.height };
             safeResizeEmulator(emulatorRef.current, canvasRef.current, fitted.width, fitted.height);
           }
-        }, delay);
+        }, 200);
       }
     },
     [aspectMode, coreStatus, effectiveAspect]
@@ -399,7 +415,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       observer = new ResizeObserver(() => measureAndSyncFrame(false));
       observer.observe(vp);
     }
-    const onResize = () => measureAndSyncFrame(false);
+    const onResize = () => measureAndSyncFrame(true);
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     return () => {
@@ -407,7 +423,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
     };
-  }, [isFullscreen, showController, aspectMode, p2AiActive, mode, measureAndSyncFrame]);
+  }, [isFullscreen, showController, aspectMode, mode, measureAndSyncFrame]);
 
   const romRef = useRef(rom);
   romRef.current = rom;
