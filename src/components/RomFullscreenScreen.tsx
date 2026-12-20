@@ -1017,10 +1017,32 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               title="Depois de uma derrota, na tela de seleção, avança o cursor para tentar escolher outro lutador"
             >
               <Sparkles className="w-3 h-3 text-orange-300" />
-              P2 perdeu
+              Trocar P2
             </button>
 
-            {/* Indicador 100% automático (sem nenhum botão manual de lado ou leitura) */}
+            <button
+              type="button"
+              disabled={!p2AiActive}
+              onClick={() => flashNotice(p2AiRef.current?.recordCompetitionResult('win') ?? 'Ative a IA P2 para registrar o resultado.')}
+              className="px-2 py-1 rounded-lg bg-[#102319] border border-[#39FF14]/50 text-[#9DFF8A] text-[11px] disabled:opacity-40"
+              title="Registra vitória do P2; o total fica salvo localmente e ajuda a ajustar as estratégias"
+            >
+              P2 venceu
+            </button>
+            <button
+              type="button"
+              disabled={!p2AiActive}
+              onClick={() => flashNotice(p2AiRef.current?.recordCompetitionResult('loss') ?? 'Ative a IA P2 para registrar o resultado.')}
+              className="px-2 py-1 rounded-lg bg-[#21120E] border border-[#70402A] text-orange-200 text-[11px] disabled:opacity-40"
+              title="Registra derrota do P2; o total fica salvo localmente e ajuda a ajustar as estratégias"
+            >
+              P2 perdeu
+            </button>
+            <span className="px-2 py-1 rounded-lg border border-[#22362B] bg-[#0E1612] text-[#9BC0AA] font-mono text-[10px]">
+              {p2AiRef.current?.getCompetitionRecordText() ?? 'COMP 0V/0D · 0%'}
+            </span>
+
+            {/* Indicador automático de leitura visual e de comandos */}
             <span
               className={`px-2 py-1 rounded-lg border font-mono text-[11px] ${
                 p2AiActive && p2AutoState.projectileAlert
