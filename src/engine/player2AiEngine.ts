@@ -656,7 +656,7 @@ export class Player2AiController {
     this.visionTimer = window.setInterval(() => {
       if (!this.running) return;
       this.tickVisionAndStrategy();
-    }, 150);
+    }, 220);
   }
 
   private decayProfile(): void {
