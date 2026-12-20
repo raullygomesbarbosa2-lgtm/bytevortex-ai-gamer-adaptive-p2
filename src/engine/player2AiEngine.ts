@@ -72,23 +72,38 @@ type CompetitionRecord = {
   wins: number;
   losses: number;
   byStrategy: Partial<Record<P2StrategyId, { wins: number; losses: number }>>;
+  seasons: Record<string, { wins: number; losses: number }>;
+  recent: Array<{ at: string; result: CompetitionResult; strategies: P2StrategyId[] }>;
 };
 
-const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {} };
+const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {}, seasons: {}, recent: [] };
 const COMPETITION_PREFIX = 'bytevortex_p2_competition_v1';
 
-function loadCompetitionRecord(genre: Exclude<P2GenreProfile, 'auto'>): CompetitionRecord {
+function makeGameScope(genre: Exclude<P2GenreProfile, 'auto'>, gameTitle: string): string {
+  const slug = gameTitle
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return `${genre}_${slug || 'jogo'}`;
+}
+
+function loadCompetitionRecord(scope: string): CompetitionRecord {
   try {
-    const raw = window.localStorage.getItem(`${COMPETITION_PREFIX}_${genre}`);
+    const raw = window.localStorage.getItem(`${COMPETITION_PREFIX}_${scope}`);
     if (!raw) return { ...DEFAULT_COMPETITION_RECORD, byStrategy: {} };
     const parsed = JSON.parse(raw) as Partial<CompetitionRecord>;
     return {
       wins: Math.max(0, Number(parsed.wins) || 0),
       losses: Math.max(0, Number(parsed.losses) || 0),
       byStrategy: parsed.byStrategy && typeof parsed.byStrategy === 'object' ? parsed.byStrategy : {},
+      seasons: parsed.seasons && typeof parsed.seasons === 'object' ? parsed.seasons : {},
+      recent: Array.isArray(parsed.recent) ? parsed.recent.slice(-200) : [],
     };
   } catch {
-    return { ...DEFAULT_COMPETITION_RECORD, byStrategy: {} };
+    return { ...DEFAULT_COMPETITION_RECORD, byStrategy: {}, seasons: {}, recent: [] };
   }
 }
 
@@ -103,9 +118,9 @@ function classifyP1Input(button: string): P1ActionClass {
   return 'other';
 }
 
-function loadP1Transitions(genre: Exclude<P2GenreProfile, 'auto'>): P1TransitionTable {
+function loadP1Transitions(scope: string): P1TransitionTable {
   try {
-    const raw = window.localStorage.getItem(`${P1_LEARNING_PREFIX}_${genre}`);
+    const raw = window.localStorage.getItem(`${P1_LEARNING_PREFIX}_${scope}`);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -526,11 +541,14 @@ export class Player2AiController {
   private jumpCooldownUntil = 0;
   private lastMoveId: string | null = null;
   private lastPlayedStrategy: P2StrategyId = 'fechar_tela';
+  private strategiesUsedThisMatch = new Set<P2StrategyId>();
+  private matchResultRecorded = false;
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
 
   private activeTier: P2AiTier = 'omega';
   private activeFacing: P2Facing = 'left'; // 100% automático (P2 na Direita atacando para ←)
   private activeGenre: Exclude<P2GenreProfile, 'auto'> = 'luta';
+  private activeGameScope = 'luta_jogo';
   private activeDistance: FighterDistance = 'medio';
   private activeStrategy: P2StrategyId = 'fechar_tela';
   private activeP1Style: P1StyleId = 'estudando';
@@ -661,7 +679,7 @@ export class Player2AiController {
   private saveP1Transitions(): void {
     try {
       window.localStorage.setItem(
-        `${P1_LEARNING_PREFIX}_${this.activeGenre}`,
+        `${P1_LEARNING_PREFIX}_${this.activeGameScope}`,
         JSON.stringify(this.p1Transitions)
       );
       this.p1TransitionsSinceSave = 0;
@@ -1142,30 +1160,45 @@ export class Player2AiController {
 
   /** Resultado informado pelo usuário; ajusta a seleção de estratégias entre partidas. */
   public recordCompetitionResult(result: CompetitionResult): string {
-    const record = loadCompetitionRecord(this.activeGenre);
-    const strategy = this.lastPlayedStrategy;
-    const strategyRecord = (record.byStrategy[strategy] ??= { wins: 0, losses: 0 });
+    if (this.matchResultRecorded) return 'Já registrei o resultado desta sessão. Inicie outra partida antes de lançar o próximo resultado.';
+    const record = loadCompetitionRecord(this.activeGameScope);
+    const season = String(new Date().getFullYear());
+    const seasonRecord = (record.seasons[season] ??= { wins: 0, losses: 0 });
     if (result === 'win') {
       record.wins += 1;
-      strategyRecord.wins += 1;
+      seasonRecord.wins += 1;
     } else {
       record.losses += 1;
-      strategyRecord.losses += 1;
+      seasonRecord.losses += 1;
     }
+
+    // Atualiza os papéis que o P2 realmente usou durante esta sessão, não apenas
+    // o último movimento antes do botão de resultado.
+    const used = this.strategiesUsedThisMatch.size > 0
+      ? Array.from(this.strategiesUsedThisMatch)
+      : [this.lastPlayedStrategy];
+    record.recent = [...record.recent, { at: new Date().toISOString(), result, strategies: used }].slice(-200);
+    used.forEach((strategy) => {
+      const row = (record.byStrategy[strategy] ??= { wins: 0, losses: 0 });
+      if (result === 'win') row.wins += 1;
+      else row.losses += 1;
+    });
+
     try {
-      window.localStorage.setItem(`${COMPETITION_PREFIX}_${this.activeGenre}`, JSON.stringify(record));
+      window.localStorage.setItem(`${COMPETITION_PREFIX}_${this.activeGameScope}`, JSON.stringify(record));
     } catch {
       // Resultado em memória não bloqueia o restante da partida.
     }
+    this.matchResultRecorded = true;
     const total = record.wins + record.losses;
     const rate = total > 0 ? Math.round((record.wins / total) * 100) : 0;
     const resultText = result === 'win' ? 'vitória' : 'derrota';
     this.emitState(`Resultado anotado (${resultText}) · ${record.wins}V/${record.losses}D · ${rate}%`);
-    return `Resultado salvo: ${record.wins} vitórias, ${record.losses} derrotas (${rate}%). A IA ajusta o peso das estratégias deste gênero.`;
+    return `Resultado da temporada ${season} salvo para ${this.activeGameScope}: ${seasonRecord.wins} vitórias, ${seasonRecord.losses} derrotas. Histórico geral: ${record.wins}V/${record.losses}D (${rate}%). Ajustei os pesos das ${used.length} estratégias usadas.`;
   }
 
   private strategyMultiplier(strategy: P2StrategyId): number {
-    const row = loadCompetitionRecord(this.activeGenre).byStrategy[strategy];
+    const row = loadCompetitionRecord(this.activeGameScope).byStrategy[strategy];
     if (!row) return 1;
     const samples = row.wins + row.losses;
     if (samples < 3) return 1;
@@ -1174,10 +1207,11 @@ export class Player2AiController {
   }
 
   public getCompetitionRecordText(): string {
-    const record = loadCompetitionRecord(this.activeGenre);
-    const total = record.wins + record.losses;
-    const rate = total > 0 ? Math.round((record.wins / total) * 100) : 0;
-    return `COMP ${record.wins}V/${record.losses}D · ${rate}%`;
+    const record = loadCompetitionRecord(this.activeGameScope);
+    const season = record.seasons[String(new Date().getFullYear())] ?? { wins: 0, losses: 0 };
+    const total = season.wins + season.losses;
+    const rate = total > 0 ? Math.round((season.wins / total) * 100) : 0;
+    return `COMP ${new Date().getFullYear()} · ${season.wins}V/${season.losses}D · ${rate}%`;
   }
 
   /** Insere ficha / SELECT exclusivamente no Player 2 (Arcade / Neo Geo) */
@@ -1201,7 +1235,7 @@ export class Player2AiController {
    */
   public pickDifferentFighterAfterLoss(): void {
     const directions = ['right', 'down', 'left', 'up'] as const;
-    const key = `bytevortex_p2_last_roster_step_${this.activeGenre}`;
+    const key = `bytevortex_p2_last_roster_step_${this.activeGameScope}`;
     let last = -1;
     try {
       const value = Number(window.localStorage.getItem(key));
@@ -1253,6 +1287,7 @@ export class Player2AiController {
     );
     this.lastMoveId = move.id;
     this.lastPlayedStrategy = move.role;
+    this.strategiesUsedThisMatch.add(move.role);
 
     this.executeSequence(
       move.steps(fwd, back),
@@ -1267,13 +1302,15 @@ export class Player2AiController {
 
   public start(
     tier: P2AiTier,
-    resolvedGenre: Exclude<P2GenreProfile, 'auto'> = 'luta'
+    resolvedGenre: Exclude<P2GenreProfile, 'auto'> = 'luta',
+    gameTitle = 'Jogo retrô'
   ): void {
     this.stop();
     this.vision.reset();
     this.activeTier = tier;
     this.activeFacing = this.vision.getCurrentFacing();
     this.activeGenre = resolvedGenre;
+    this.activeGameScope = makeGameScope(resolvedGenre, gameTitle);
     this.activeDistance = 'medio';
     this.activeStrategy = 'fechar_tela';
     this.currentPriority = 0;
@@ -1282,7 +1319,9 @@ export class Player2AiController {
     this.jumpCooldownUntil = 0;
     this.profile = { fireballSpam: 0, jumpTendency: 0, turtleDefense: 0, mashPressure: 0 };
     this.p1History = [];
-    this.p1Transitions = loadP1Transitions(resolvedGenre);
+    this.strategiesUsedThisMatch.clear();
+    this.matchResultRecorded = false;
+    this.p1Transitions = loadP1Transitions(this.activeGameScope);
     this.p1TransitionsSinceSave = 0;
     this.running = true;
     this.startVisionLoop();
