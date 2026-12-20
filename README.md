@@ -1,13 +1,15 @@
 # ByteVortex AI Gamer — P2 adaptativo
 
-Aplicativo web React/TypeScript para emulação retrô, empacotado para Android via Capacitor/WebView.
+App React/TypeScript empacotado para Android via Capacitor/WebView.
 
-## P2 adaptativo
+## IA P2
 
-O controlador do P2 registra pares de classes de entrada do P1 e, quando encontra uma resposta repetida com evidência suficiente, ajusta a estratégia para antecipar salto, defesa ou ataque. Os dados ficam no armazenamento local do navegador, separados por gênero de jogo. Não usa Gemini, serviço de nuvem nem chave de API para isso. É uma heurística adaptativa experimental, não um modelo de rede neural.
+O P2 aprende pares de classes de entrada do P1 e pode adaptar a estratégia após padrões repetidos. O histórico fica local no navegador, sem serviço de nuvem. É uma heurística adaptativa experimental, não rede neural.
 
-## Build
+## Troca de personagem
 
-O GitHub Actions executa `npm run build`, cria o projeto Android com Capacitor e tenta gerar um APK debug. O APK não inclui ROMs/BIOS. A build automatizada não equivale a validar o comportamento da IA em partidas reais ou testar o APK em aparelho.
+Na barra do emulador existe a ação **P2 perdeu**: quando você detectar uma derrota, leve o jogo à tela de seleção do personagem e toque nela. O P2 avança uma posição entre direções e confirma; a posição é salva por gênero de jogo para tentar não repetir o percurso imediatamente. Jogos têm grades, ordem, botões de confirmação e regras de equipe diferentes, então esse atalho não consegue detectar derrota nem garantir automaticamente um personagem específico em todas as ROMs.
 
-Android wrapper ainda precisa ser validado em dispositivo, incluindo renderização, Gamepad API e suporte dos cores Libretro no WebView.
+## Build e testes
+
+GitHub Actions tenta compilar um APK debug via Capacitor. A build automatizada não equivale a validar o emulador, a IA ou o seletor de personagem em aparelho. Não acompanha ROMs/BIOS.
