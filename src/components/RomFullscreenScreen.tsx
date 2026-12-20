@@ -997,13 +997,27 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               disabled={coreStatus !== 'running'}
               onClick={() => {
                 p2AiRef.current?.pickRandomFighter();
-                flashNotice('IA Player 2 escolhendo lutador...');
+                flashNotice('Seleção P2 enviada; use na tela de escolha do jogo.');
               }}
               className="px-2.5 py-1 rounded-lg bg-[#122019] border border-[#2C4A3A] text-[#CFE2D7] hover:border-[#39FF14] text-[11px] flex items-center gap-1 disabled:opacity-45"
-              title="Move o cursor do Player 2 na seleção e confirma um lutador"
+              title="Faz o P2 avançar uma posição no cursor e confirmar; requer tela de seleção do jogo"
             >
               <Sparkles className="w-3 h-3 text-[#39FF14]" />
               Escolher P2
+            </button>
+
+            <button
+              type="button"
+              disabled={coreStatus !== 'running'}
+              onClick={() => {
+                p2AiRef.current?.pickDifferentFighterAfterLoss();
+                flashNotice('Tentando escolher outro lutador P2; precisa estar na tela de seleção.');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#21120E] border border-[#70402A] text-orange-200 hover:border-orange-300 text-[11px] flex items-center gap-1 disabled:opacity-45"
+              title="Depois de uma derrota, na tela de seleção, avança o cursor para tentar escolher outro lutador"
+            >
+              <Sparkles className="w-3 h-3 text-orange-300" />
+              P2 perdeu
             </button>
 
             {/* Indicador 100% automático (sem nenhum botão manual de lado ou leitura) */}
