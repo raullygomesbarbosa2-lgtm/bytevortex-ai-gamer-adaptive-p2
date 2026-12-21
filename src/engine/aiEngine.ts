@@ -398,7 +398,7 @@ export function runReinforcementTrainingBatch(
 
   const winPct = memory.totalEpisodes > 0 ? Math.round((memory.wins / memory.totalEpisodes) * 100) : 0;
   memory.gameStrategies[targetGameTitle] =
-    `Arena simulada (não ROM): política P2 com ${Object.keys(memory.qTable).length} estados Q após ${memory.totalEpisodes} episódios (${winPct}% de vitórias do P2 no sparring).`;
+    `Arena Q-Learning simulada (não ligada à IA P2 das ROMs): ${Object.keys(memory.qTable).length} estados Q após ${memory.totalEpisodes} episódios (${winPct}% vitórias no sparring simulado; não é taxa de torneio).`;
   memory.lastUpdated = new Date().toISOString();
 
   return memory;
