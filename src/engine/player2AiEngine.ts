@@ -525,7 +525,8 @@ function pickStrategicMove(
   lastId: string | null,
   allowJump: boolean,
   strategyMultiplier: (strategy: P2StrategyId) => number,
-  moveMultiplier: (move: P2MoveMeta) => number
+  moveMultiplier: (move: P2MoveMeta) => number,
+  contextMultiplier: (move: P2MoveMeta) => number
 ): P2MoveMeta {
   const valid = moves.filter((m) => m.weight[tier] > 0 && (allowJump || !m.usesJump));
   const pool = valid.length > 0 ? valid : moves.filter((m) => !m.usesJump);
@@ -538,7 +539,7 @@ function pickStrategicMove(
       m.weight[tier] *
       (m.role === strategy ? 6.4 : tier === 'omega' ? 0.72 : 1.0) *
       (tier === 'omega' && m.role === 'fechar_tela' ? 0.82 : 1.0) *
-      strategyMultiplier(m.role) * moveMultiplier(m),
+      strategyMultiplier(m.role) * moveMultiplier(m) * contextMultiplier(m),
   }));
   const total = weighted.reduce((acc, item) => acc + item.score, 0);
   let r = Math.random() * total;
@@ -1275,6 +1276,29 @@ export class Player2AiController {
     return resultAdjustment * (1 + counterBonus);
   }
 
+  private fightContextMultiplier(move: P2MoveMeta): number {
+    if (this.activeGenre !== 'luta') return 1;
+    let factor = 1;
+    const id = move.id;
+    const close = this.activeDistance === 'colado';
+    const far = this.activeDistance === 'longe';
+    const prediction = this.predictP1NextAction();
+
+    // Em longa distância, evita agarrões e supers de proximidade; perto,
+    // favorece punições curtas e anti-aéreas quando a leitura indica pulo.
+    if (far && /tick_throw|pointblank_super|overhead_low/.test(id)) factor *= 0.28;
+    if (close && /qcf_trap_chase|sprint_blind|charge_punish/.test(id)) factor *= 0.5;
+    if (far && /sprint_blind|diagonal_jump_combo|qcf_trap_chase/.test(id)) factor *= 1.65;
+    if (close && /pointblank_super|tick_throw|dp_anti_air/.test(id)) factor *= 1.4;
+    if (prediction?.action === 'jump' && prediction.confidence >= 0.62) {
+      factor *= move.role === 'anti_aereo' ? 2.1 : 0.72;
+    } else if (prediction?.action === 'guard' && prediction.confidence >= 0.62) {
+      factor *= move.role === 'quebra_defesa' ? 1.8 : 0.82;
+    }
+    if (this.projectileAlert && move.role === 'cacar_magia') factor *= 1.35;
+    return factor;
+  }
+
   private moveOutcomeMultiplier(move: P2MoveMeta): number {
     const row = loadCompetitionRecord(this.activeGameScope).byMove[move.id];
     if (!row) return 1;
@@ -1401,7 +1425,8 @@ export class Player2AiController {
       this.lastMoveId,
       allowJump,
       (moveStrategy) => this.strategyMultiplier(moveStrategy),
-      (candidate) => this.moveOutcomeMultiplier(candidate)
+      (candidate) => this.moveOutcomeMultiplier(candidate),
+      (candidate) => this.fightContextMultiplier(candidate)
     );
     this.lastMoveId = move.id;
     this.lastPlayedStrategy = move.role;
