@@ -560,6 +560,8 @@ export class Player2AiController {
   private lastPlayedStrategy: P2StrategyId = 'fechar_tela';
   private lastP1HorizontalDirection: 'left' | 'right' | null = null;
   private lastP1HorizontalAt = 0;
+  private lastP1VerticalDirection: 'up' | 'down' | null = null;
+  private lastP1VerticalAt = 0;
   private strategiesUsedThisMatch = new Set<P2StrategyId>();
   private matchResultRecorded = false;
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
@@ -1146,6 +1148,10 @@ export class Player2AiController {
       this.lastP1HorizontalDirection = ds4Button.toLowerCase() as 'left' | 'right';
       this.lastP1HorizontalAt = now;
     }
+    if (ds4Button === 'UP' || ds4Button === 'DOWN') {
+      this.lastP1VerticalDirection = ds4Button.toLowerCase() as 'up' | 'down';
+      this.lastP1VerticalAt = now;
+    }
 
     // Só o perfil de luta usa contras de projétil/pulo/bloqueio, que não
     // fazem sentido em Final Fight, Metal Slug ou outros beat 'em ups.
@@ -1318,9 +1324,40 @@ export class Player2AiController {
     this.pickDifferentFighterAfterLoss();
   }
 
+  private coopBeatEmUpAction(): { steps: P2ActionStep[]; label: string } {
+    const now = performance.now();
+    const followedDirection = this.lastP1HorizontalDirection && now - this.lastP1HorizontalAt <= 2200
+      ? this.lastP1HorizontalDirection
+      : 'right';
+    const lane = this.lastP1VerticalDirection && now - this.lastP1VerticalAt <= 850
+      ? this.lastP1VerticalDirection
+      : null;
+    const approach = lane ? [followedDirection, lane] : [followedDirection];
+    return {
+      // Usa apenas movimento e um ataque normal de P2; sem ombro/granada,
+      // comandos de baixo ou sequências de jogo de luta que podem atrapalhar o parceiro.
+      steps: [
+        { buttons: [...approach, 'b'], holdMs: 190, waitAfterMs: 8 },
+        { buttons: [followedDirection, 'b'], holdMs: 180, waitAfterMs: 8 },
+        { buttons: [...approach, 'b'], holdMs: 190, waitAfterMs: 12 },
+      ],
+      label: `Co-op: acompanha P1 ${followedDirection === 'right' ? '→' : '←'}${lane ? ` + faixa ${lane === 'up' ? '↑' : '↓'}` : ''} · ataque básico`,
+    };
+  }
+
   private scheduleNextCycle(): void {
     if (!this.running || !this.getInstance()) {
       this.stop();
+      return;
+    }
+
+    if (this.activeGenre === 'arcade_acao') {
+      const coop = this.coopBeatEmUpAction();
+      this.activeStrategy = 'fechar_tela';
+      this.executeSequence(coop.steps, coop.label, 1, () => {
+        if (!this.running) return;
+        this.afterMoveFinished();
+      });
       return;
     }
 
@@ -1365,6 +1402,8 @@ export class Player2AiController {
     this.activeFacing = this.vision.getCurrentFacing();
     this.lastP1HorizontalDirection = null;
     this.lastP1HorizontalAt = 0;
+    this.lastP1VerticalDirection = null;
+    this.lastP1VerticalAt = 0;
     this.activeGenre = resolvedGenre;
     this.activeGameScope = makeGameScope(resolvedGenre, gameTitle, coreLabel, romSignature);
     this.activeDistance = 'medio';
