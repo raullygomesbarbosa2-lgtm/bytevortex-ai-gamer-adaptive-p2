@@ -284,7 +284,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       if (retroBtn) {
         sendRetroButton(retroBtn, pressed);
       }
-      // Alimenta a leitura em tempo real (estilo chefe SNK/Evo) da IA Player 2
+      // Teclas, touchscreen e Bluetooth/USB chegam por este callback compartilhado e alimentam a leitura do P2
       if (pressed) {
         p2AiRef.current?.notifyPlayer1Input(btn, true);
       }
@@ -583,6 +583,15 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       if (!next && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => undefined);
       }
+      // Try the orientation lock directly in the user gesture. Android browsers
+      // may reject it unless fullscreen/PWA policy allows it; CSS layout remains fallback.
+      if (next) {
+        const orientation = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
+        void orientation?.lock?.('landscape').catch(() => undefined);
+      } else {
+        const orientation = screen.orientation as unknown as { unlock?: () => void };
+        orientation?.unlock?.();
+      }
       return next;
     });
     window.setTimeout(() => measureAndSyncFrame(true), 220);
@@ -720,7 +729,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       ref={containerRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 h-[100dvh] w-screen bg-[#050807] flex flex-col p-1.5 sm:p-2.5 gap-1.5 overflow-hidden'
+          ? 'fixed inset-0 z-50 h-[100dvh] w-screen bg-[#050807] flex flex-col p-1 sm:p-1.5 gap-1 overflow-hidden'
           : 'space-y-3'
       }
     >
@@ -1161,7 +1170,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
         ref={viewportRef}
         className={`relative w-full rounded-2xl border border-[#21362A] bg-black overflow-hidden flex items-center justify-center ${
           isFullscreen
-            ? 'flex-1 min-h-[160px] min-w-0'
+            ? 'flex-1 min-h-0 min-w-0'
             : 'h-[48vh] min-h-[240px] sm:h-[54vh] sm:min-h-[340px] max-h-[560px]'
         }`}
       >
@@ -1292,9 +1301,9 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
 
       {/* Controle Grande Estilo DS4 (fica recolhido se quiser usar 100% da tela com Bluetooth) */}
       {showController && (
-        <div className={isFullscreen ? 'shrink-0 max-h-[46dvh] overflow-y-auto' : ''}>
+        <div className={isFullscreen ? 'shrink-0 max-h-[42dvh] overflow-y-auto overscroll-contain' : ''}>
           <Ds4VirtualController
-            scalePreset={scalePreset}
+            scalePreset={isFullscreen ? 'grande' : scalePreset}
             opacity={controlConfig.gamepadOpacity}
             activeButtons={activeButtons}
             onButtonChange={handleButtonChange}
