@@ -4,7 +4,7 @@ import { AiDifficulty } from '../types/bytevortex';
 import { useByteVortex } from '../context/ByteVortexContext';
 
 export const TrainingLabPage: React.FC = () => {
-  const { aiMemory, roms, runTraining, updateAiHyperparams, resetAiMemory } = useByteVortex();
+  const { aiMemory, runTraining, updateAiHyperparams, resetAiMemory } = useByteVortex();
 
   const [sparringDiff, setSparringDiff] = useState<AiDifficulty>('intermediario');
   const [targetGame, setTargetGame] = useState<string>('Calibração Q-Learning Local');
@@ -45,7 +45,7 @@ export const TrainingLabPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">
-            Treino do P2 · arena simulada
+            Laboratório Q-Learning · arena simulada
           </h1>
           <p className="text-sm text-[#9BB3A5] mt-1">
             Treina a política P2 por Q-Learning na arena simulada do ByteVortex. Isso não executa nem treina partidas da ROM selecionada.
@@ -81,11 +81,6 @@ export const TrainingLabPage: React.FC = () => {
                 className="w-full px-3 py-2 rounded-lg bg-[#101915] border border-[#22362B] text-white"
               >
                 <option value="Arena simulada · política P2">Arena simulada · política P2 (sem ROM)</option>
-                {roms.map((r) => (
-                  <option key={r.id} value={r.displayName}>
-                    Biblioteca: {r.displayName}
-                  </option>
-                ))}
               </select>
             </div>
 
@@ -211,7 +206,7 @@ export const TrainingLabPage: React.FC = () => {
             {recent.length < 2 ? (
               <div className="h-[180px] flex items-center justify-center text-xs text-[#6C8577] text-center px-4">
                 Execute pelo menos 5 episódios acima para gerar o gráfico real de recompensa da
-                Training AI.
+                IA da arena simulada.
               </div>
             ) : (
               <svg viewBox="0 0 600 185" className="w-full h-[180px]" role="img" aria-label="Curva de recompensa">
