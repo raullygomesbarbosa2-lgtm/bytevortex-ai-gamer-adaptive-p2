@@ -48,7 +48,7 @@ export const TrainingLabPage: React.FC = () => {
             Laboratório Q-Learning · arena simulada
           </h1>
           <p className="text-sm text-[#9BB3A5] mt-1">
-            Treina a política P2 por Q-Learning na arena simulada do ByteVortex. Isso não executa nem treina partidas da ROM selecionada.
+            Treina a IA da arena simulada por Q-Learning. Este Q-table não controla o P2 das ROMs nem aprende movimentos de Street Fighter, KOF ou Final Fight.
           </p>
         </div>
 
