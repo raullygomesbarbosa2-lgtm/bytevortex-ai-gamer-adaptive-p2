@@ -1221,7 +1221,15 @@ export class Player2AiController {
     const rate = total > 0 ? Math.round((record.wins / total) * 100) : 0;
     const resultText = result === 'win' ? 'vitória' : 'derrota';
     this.emitState(`Resultado anotado (${resultText}) · ${record.wins}V/${record.losses}D · ${rate}%`);
-    return `Resultado da temporada ${season} salvo para ${this.activeGameScope}: ${seasonRecord.wins} vitórias, ${seasonRecord.losses} derrotas. Histórico geral: ${record.wins}V/${record.losses}D (${rate}%). Ajustei os pesos das ${used.length} estratégias usadas.`;
+    if (result === 'loss') {
+      // A derrota já é registrada explicitamente na interface; aproveita esse
+      // sinal para tentar avançar para outro personagem sem outro toque.
+      this.pickDifferentFighterAfterLoss();
+    }
+    const switchNote = result === 'loss'
+      ? ' Tentei avançar o cursor para outro personagem; isso depende da tela de seleção desta ROM.'
+      : '';
+    return `Resultado da temporada ${season} salvo para ${this.activeGameScope}: ${seasonRecord.wins} vitórias, ${seasonRecord.losses} derrotas. Histórico geral: ${record.wins}V/${record.losses}D (${rate}%). Ajustei os pesos das ${used.length} estratégias usadas.${switchNote}`;
   }
 
   private strategyMultiplier(strategy: P2StrategyId): number {
