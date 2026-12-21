@@ -95,7 +95,7 @@ const P2_TIER_LABELS: Record<P2AiTier, string> = {
   apelao: 'Apelão MAX',
   monstro: 'MONSTRO EVO',
   omega: 'ULTRA ÔMEGA BLAST',
-  competitivo: 'Competitivo · teste',
+  competitivo: 'Competitivo',
 };
 
 const P2_GENRE_LABELS = {
@@ -1087,7 +1087,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
             <select
               value={p2AiTier}
               onChange={(e) => setP2AiTier(e.target.value as P2AiTier)}
-              title="Perfil da IA Player 2; Competitivo é experimental e não foi validado em torneios"
+              title="Perfil da IA Player 2; Competitivo ainda não foi validado em torneios"
               className={`px-2 py-1 rounded-lg bg-[#0E1612] border font-mono text-[11px] font-semibold ${
                 p2AiTier === 'competitivo'
                   ? 'border-fuchsia-400 text-fuchsia-200'
@@ -1105,11 +1105,11 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               <option value="apelao">Apelão MAX</option>
               <option value="monstro">MONSTRO EVO</option>
               <option value="omega">ULTRA ÔMEGA BLAST</option>
-              <option value="competitivo">Competitivo · experimental</option>
+              <option value="competitivo">Competitivo</option>
             </select>
             {p2AiTier === 'competitivo' && (
-              <span className="text-[10px] text-fuchsia-200" title="Perfil experimental com decisões mais frequentes e adaptação local. Não foi validado em torneios.">
-                Perfil experimental; não validado em torneio
+              <span className="text-[10px] text-fuchsia-200" title="Perfil com decisões mais frequentes e adaptação local. Ainda não foi validado em torneios.">
+                Ainda não validado em torneios
               </span>
             )}
 
