@@ -72,11 +72,12 @@ type CompetitionRecord = {
   wins: number;
   losses: number;
   byStrategy: Partial<Record<P2StrategyId, { wins: number; losses: number }>>;
+  byMove: Record<string, { wins: number; losses: number }>;
   seasons: Record<string, { wins: number; losses: number }>;
   recent: Array<{ at: string; result: CompetitionResult; strategies: P2StrategyId[] }>;
 };
 
-const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {}, seasons: {}, recent: [] };
+const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {}, byMove: {}, seasons: {}, recent: [] };
 const COMPETITION_PREFIX = 'bytevortex_p2_competition_v1';
 
 function makeGameScope(genre: Exclude<P2GenreProfile, 'auto'>, gameTitle: string, coreLabel = '', romSignature = ''): string {
@@ -101,6 +102,7 @@ function loadCompetitionRecord(scope: string): CompetitionRecord {
       wins: Math.max(0, Number(parsed.wins) || 0),
       losses: Math.max(0, Number(parsed.losses) || 0),
       byStrategy: parsed.byStrategy && typeof parsed.byStrategy === 'object' ? parsed.byStrategy : {},
+      byMove: parsed.byMove && typeof parsed.byMove === 'object' ? parsed.byMove : {},
       seasons: parsed.seasons && typeof parsed.seasons === 'object' ? parsed.seasons : {},
       recent: Array.isArray(parsed.recent) ? parsed.recent.slice(-200) : [],
     };
@@ -522,7 +524,8 @@ function pickStrategicMove(
   strategy: P2StrategyId,
   lastId: string | null,
   allowJump: boolean,
-  strategyMultiplier: (strategy: P2StrategyId) => number
+  strategyMultiplier: (strategy: P2StrategyId) => number,
+  moveMultiplier: (move: P2MoveMeta) => number
 ): P2MoveMeta {
   const valid = moves.filter((m) => m.weight[tier] > 0 && (allowJump || !m.usesJump));
   const pool = valid.length > 0 ? valid : moves.filter((m) => !m.usesJump);
@@ -535,7 +538,7 @@ function pickStrategicMove(
       m.weight[tier] *
       (m.role === strategy ? 6.4 : tier === 'omega' ? 0.72 : 1.0) *
       (tier === 'omega' && m.role === 'fechar_tela' ? 0.82 : 1.0) *
-      strategyMultiplier(m.role),
+      strategyMultiplier(m.role) * moveMultiplier(m),
   }));
   const total = weighted.reduce((acc, item) => acc + item.score, 0);
   let r = Math.random() * total;
@@ -562,6 +565,8 @@ export class Player2AiController {
   private lastP1HorizontalAt = 0;
   private lastP1VerticalDirection: 'up' | 'down' | null = null;
   private lastP1VerticalAt = 0;
+  private lastP1AttackAt = 0;
+  private movesUsedThisMatch = new Set<string>();
   private strategiesUsedThisMatch = new Set<P2StrategyId>();
   private matchResultRecorded = false;
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
@@ -1223,7 +1228,13 @@ export class Player2AiController {
     const used = this.strategiesUsedThisMatch.size > 0
       ? Array.from(this.strategiesUsedThisMatch)
       : [this.lastPlayedStrategy];
+    const movesUsed = Array.from(this.movesUsedThisMatch);
     record.recent = [...record.recent, { at: new Date().toISOString(), result, strategies: used }].slice(-200);
+    for (const moveId of movesUsed) {
+      const row = (record.byMove[moveId] ??= { wins: 0, losses: 0 });
+      if (result === 'win') row.wins += 1;
+      else row.losses += 1;
+    }
     used.forEach((strategy) => {
       const row = (record.byStrategy[strategy] ??= { wins: 0, losses: 0 });
       if (result === 'win') row.wins += 1;
@@ -1248,7 +1259,7 @@ export class Player2AiController {
     const switchNote = result === 'loss'
       ? ' Tentei avançar o cursor para outro personagem; isso depende da tela de seleção desta ROM.'
       : '';
-    return `Resultado da temporada ${season} salvo para ${this.activeGameScope}: ${seasonRecord.wins} vitórias, ${seasonRecord.losses} derrotas. Histórico geral: ${record.wins}V/${record.losses}D (${rate}%). Ajustei os pesos das ${used.length} estratégias usadas.${switchNote}`;
+    return `Resultado da temporada ${season} salvo para ${this.activeGameScope}: ${seasonRecord.wins} vitórias, ${seasonRecord.losses} derrotas. Histórico geral: ${record.wins}V/${record.losses}D (${rate}%). Ajustei os pesos de ${used.length} estratégias e ${movesUsed.length} movimentos usados.${switchNote}`;
   }
 
   private strategyMultiplier(strategy: P2StrategyId): number {
@@ -1262,6 +1273,17 @@ export class Player2AiController {
     const tournamentPressure = Math.min(0.9, record.losses * 0.09);
     const counterBonus = strategy === 'fechar_tela' ? 0 : tournamentPressure;
     return resultAdjustment * (1 + counterBonus);
+  }
+
+  private moveOutcomeMultiplier(move: P2MoveMeta): number {
+    const row = loadCompetitionRecord(this.activeGameScope).byMove[move.id];
+    if (!row) return 1;
+    const samples = row.wins + row.losses;
+    if (samples === 0) return 1;
+    // Prior de Beta(2,2): começa neutro; apenas resultados de sessões
+    // registrados pelo usuário ajustam o peso deste movimento e desta ROM.
+    const winRate = (row.wins + 2) / (samples + 4);
+    return 0.65 + winRate * 0.7;
   }
 
   public getCompetitionRecordText(): string {
@@ -1333,15 +1355,21 @@ export class Player2AiController {
       ? this.lastP1VerticalDirection
       : null;
     const approach = lane ? [followedDirection, lane] : [followedDirection];
+    const attackWithPartner = now - this.lastP1AttackAt <= 900;
     return {
-      // Usa apenas movimento e um ataque normal de P2; sem ombro/granada,
-      // comandos de baixo ou sequências de jogo de luta que podem atrapalhar o parceiro.
-      steps: [
-        { buttons: [...approach, 'b'], holdMs: 190, waitAfterMs: 8 },
-        { buttons: [followedDirection, 'b'], holdMs: 180, waitAfterMs: 8 },
-        { buttons: [...approach, 'b'], holdMs: 190, waitAfterMs: 12 },
-      ],
-      label: `Co-op: acompanha P1 ${followedDirection === 'right' ? '→' : '←'}${lane ? ` + faixa ${lane === 'up' ? '↑' : '↓'}` : ''} · ataque básico`,
+      // P2 acompanha o P1 e sincroniza ataques básicos com a ação recente do
+      // humano. Sem essa ação, só se reposiciona: não fica socando sem parar.
+      steps: attackWithPartner
+        ? [
+            { buttons: [...approach, 'b'], holdMs: 115, waitAfterMs: 18 },
+            { buttons: [followedDirection], holdMs: 125, waitAfterMs: 16 },
+            { buttons: [...approach, 'b'], holdMs: 115, waitAfterMs: 22 },
+          ]
+        : [
+            { buttons: approach, holdMs: 170, waitAfterMs: 14 },
+            { buttons: [followedDirection], holdMs: 160, waitAfterMs: 18 },
+          ],
+      label: `Co-op: acompanha P1 ${followedDirection === 'right' ? '→' : '←'}${lane ? ` + faixa ${lane === 'up' ? '↑' : '↓'}` : ''} · ${attackWithPartner ? 'ataque sincronizado' : 'reposicionamento'}`,
     };
   }
 
@@ -1372,11 +1400,13 @@ export class Player2AiController {
       this.activeStrategy,
       this.lastMoveId,
       allowJump,
-      (moveStrategy) => this.strategyMultiplier(moveStrategy)
+      (moveStrategy) => this.strategyMultiplier(moveStrategy),
+      (candidate) => this.moveOutcomeMultiplier(candidate)
     );
     this.lastMoveId = move.id;
     this.lastPlayedStrategy = move.role;
     this.strategiesUsedThisMatch.add(move.role);
+    this.movesUsedThisMatch.add(move.id);
 
     this.executeSequence(
       move.steps(fwd, back),
@@ -1404,6 +1434,7 @@ export class Player2AiController {
     this.lastP1HorizontalAt = 0;
     this.lastP1VerticalDirection = null;
     this.lastP1VerticalAt = 0;
+    this.lastP1AttackAt = 0;
     this.activeGenre = resolvedGenre;
     this.activeGameScope = makeGameScope(resolvedGenre, gameTitle, coreLabel, romSignature);
     this.activeDistance = 'medio';
@@ -1415,6 +1446,7 @@ export class Player2AiController {
     this.profile = { fireballSpam: 0, jumpTendency: 0, turtleDefense: 0, mashPressure: 0 };
     this.p1History = [];
     this.strategiesUsedThisMatch.clear();
+    this.movesUsedThisMatch.clear();
     this.matchResultRecorded = false;
     this.p1Transitions = loadP1Transitions(this.activeGameScope);
     this.p1TransitionsSinceSave = 0;
