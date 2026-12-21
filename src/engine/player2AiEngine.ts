@@ -518,7 +518,11 @@ function pickStrategicMove(
 
   const weighted = candidates.map((m) => ({
     move: m,
-    score: m.weight[tier] * (m.role === strategy ? 4.8 : 1.0) * strategyMultiplier(m.role),
+    score:
+      m.weight[tier] *
+      (m.role === strategy ? 6.4 : tier === 'omega' ? 0.72 : 1.0) *
+      (tier === 'omega' && m.role === 'fechar_tela' ? 0.82 : 1.0) *
+      strategyMultiplier(m.role),
   }));
   const total = weighted.reduce((acc, item) => acc + item.score, 0);
   let r = Math.random() * total;
@@ -699,7 +703,7 @@ export class Player2AiController {
     const [action, count] = ranked[0] ?? [];
     const total = Object.values(row).reduce((sum, value) => sum + (value ?? 0), 0);
     const confidence = total > 0 ? (count ?? 0) / total : 0;
-    if (!action || total < 4 || confidence < 0.55) return null;
+    if (!action || total < 2 || confidence < 0.5) return null;
     return { action: action as P1ActionClass, confidence };
   }
 
@@ -713,9 +717,9 @@ export class Player2AiController {
       return 'cacar_magia';
     }
     const prediction = this.predictP1NextAction();
-    if (prediction?.action === 'jump' && prediction.confidence >= 0.6) return 'anti_aereo';
-    if (prediction?.action === 'guard' && prediction.confidence >= 0.6) return 'quebra_defesa';
-    if (prediction?.action === 'attack' && prediction.confidence >= 0.6) return 'pressao_total';
+    if (prediction?.action === 'jump' && prediction.confidence >= 0.52) return 'anti_aereo';
+    if (prediction?.action === 'guard' && prediction.confidence >= 0.52) return 'quebra_defesa';
+    if (prediction?.action === 'attack' && prediction.confidence >= 0.52) return 'pressao_total';
     if (this.activeP1Style === 'pulador' || this.profile.jumpTendency >= 34) {
       return 'anti_aereo';
     }
@@ -854,13 +858,13 @@ export class Player2AiController {
   private getPauseBetweenMs(): number {
     switch (this.activeTier) {
       case 'omega':
-        return 4;
+        return 0;
       case 'monstro':
-        return 10 + Math.floor(Math.random() * 12);
+        return 4 + Math.floor(Math.random() * 7);
       case 'apelao':
-        return 25 + Math.floor(Math.random() * 25);
+        return 12 + Math.floor(Math.random() * 18);
       case 'champion':
-        return 60 + Math.floor(Math.random() * 60);
+        return 35 + Math.floor(Math.random() * 45);
       case 'desafiante':
         return 140 + Math.floor(Math.random() * 120);
       default:
@@ -1143,14 +1147,18 @@ export class Player2AiController {
       return;
     }
 
-    const minCooldown =
-      this.activeTier === 'omega'
-        ? 180
+    const storedLosses = loadCompetitionRecord(this.activeGameScope).losses;
+    const adaptivePressure = Math.min(5, Math.floor(storedLosses / 2));
+    const minCooldown = Math.max(
+      70,
+      (this.activeTier === 'omega'
+        ? 115
         : this.activeTier === 'monstro'
-          ? 240
+          ? 170
           : this.activeTier === 'apelao'
-            ? 320
-            : 460;
+            ? 240
+            : 330) - adaptivePressure * 8
+    );
     if (now - this.lastCounterAt < minCooldown) return;
 
     if (ATTACK_BUTTONS.has(ds4Button) && this.didP1CastFireball(now)) {
@@ -1166,8 +1174,7 @@ export class Player2AiController {
 
     if (
       ds4Button === 'DOWN' &&
-      this.activeGenre === 'luta' &&
-      Math.random() < (this.activeTier === 'omega' ? 0.65 : 0.4)
+      this.activeGenre === 'luta'
     ) {
       this.requestCounter('guard');
       return;
@@ -1218,12 +1225,16 @@ export class Player2AiController {
   }
 
   private strategyMultiplier(strategy: P2StrategyId): number {
-    const row = loadCompetitionRecord(this.activeGameScope).byStrategy[strategy];
-    if (!row) return 1;
-    const samples = row.wins + row.losses;
-    if (samples < 3) return 1;
-    const smoothedWinRate = (row.wins + 2) / (samples + 4);
-    return 0.7 + smoothedWinRate * 0.6;
+    const record = loadCompetitionRecord(this.activeGameScope);
+    const row = record.byStrategy[strategy];
+    const samples = row ? row.wins + row.losses : 0;
+    const smoothedWinRate = row && samples >= 2 ? (row.wins + 2) / (samples + 4) : 0.5;
+    const resultAdjustment = row && samples >= 2 ? 0.72 + smoothedWinRate * 0.56 : 1;
+    // Se o P2 perdeu partidas registradas, reduz hesitação e amplia o peso de
+    // contra-ataques aprendidos nesse jogo. O limite evita multiplicadores infinitos.
+    const tournamentPressure = Math.min(0.9, record.losses * 0.09);
+    const counterBonus = strategy === 'fechar_tela' ? 0 : tournamentPressure;
+    return resultAdjustment * (1 + counterBonus);
   }
 
   public getCompetitionRecordText(): string {
