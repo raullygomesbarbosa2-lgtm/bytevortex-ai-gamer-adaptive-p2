@@ -165,9 +165,17 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
     moveLabel: 'Auto-IA pronta — estuda seus golpes sozinha',
   });
 
+  // Usa metadados do analisador de ROM, inclusive os nomes internos de um ZIP arcade.
+  const romAnalysisText = useMemo(
+    () => [rom.displayName, rom.fileName, rom.lastReport.internalHeaderTitle ?? '',
+      rom.lastReport.detectedTitle ?? '', rom.lastReport.formatLabel ?? '', rom.lastReport.romsetDetected ?? '',
+      ...(rom.lastReport.zipEntries ?? []).map((entry) => entry.fileName)].join(' '),
+    [rom.displayName, rom.fileName, rom.lastReport.internalHeaderTitle, rom.lastReport.detectedTitle,
+      rom.lastReport.formatLabel, rom.lastReport.romsetDetected, rom.lastReport.zipEntries]
+  );
   const resolvedP2Genre = useMemo(
-    () => detectRomGenre(`${rom.displayName} ${rom.fileName} ${rom.lastReport.internalHeaderTitle ?? ''} ${rom.lastReport.detectedTitle ?? ''}`, rom.system, loadedCoreLabel),
-    [rom.displayName, rom.fileName, rom.lastReport.internalHeaderTitle, rom.lastReport.detectedTitle, rom.system, loadedCoreLabel]
+    () => detectRomGenre(romAnalysisText, rom.system, loadedCoreLabel),
+    [romAnalysisText, rom.system, loadedCoreLabel]
   );
 
   if (!p2AiRef.current) {
