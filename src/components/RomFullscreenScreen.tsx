@@ -137,6 +137,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null);
   const [activeButtons, setActiveButtons] = useState<Ds4ButtonId[]>([]);
   const [selectedCoreLabel, setSelectedCoreLabel] = useState<string>(rom.preferredCore);
+  const [loadedCoreLabel, setLoadedCoreLabel] = useState<string>(rom.preferredCore);
   const [coreStatus, setCoreStatus] = useState<CoreStatus>('loading');
   const [statusMessage, setStatusMessage] = useState<string>('Inicializando núcleo...');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -165,8 +166,8 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
   });
 
   const resolvedP2Genre = useMemo(
-    () => detectRomGenre(rom.displayName, rom.system),
-    [rom.displayName, rom.system]
+    () => detectRomGenre(`${rom.displayName} ${rom.fileName} ${rom.lastReport.internalHeaderTitle ?? ''} ${rom.lastReport.detectedTitle ?? ''}`, rom.system, loadedCoreLabel),
+    [rom.displayName, rom.fileName, rom.lastReport.internalHeaderTitle, rom.lastReport.detectedTitle, rom.system, loadedCoreLabel]
   );
 
   if (!p2AiRef.current) {
@@ -208,6 +209,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
 
   useEffect(() => {
     setSelectedCoreLabel(rom.preferredCore);
+    setLoadedCoreLabel(rom.preferredCore);
   }, [rom.id, rom.preferredCore]);
 
   const sendRetroButton = useCallback((btn: string, pressed: boolean) => {
@@ -485,6 +487,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
           return;
         }
         emulatorRef.current = instance;
+        setLoadedCoreLabel(resolution.label);
         setCoreStatus('running');
         setStatusMessage(`Executando ao vivo · ${resolution.label}`);
         applyUncroppedCanvasStyle(canvas);
@@ -517,11 +520,11 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
       p2AiRef.current?.stop();
       return;
     }
-    p2AiRef.current?.start(p2AiTier, resolvedP2Genre, rom.displayName);
+    p2AiRef.current?.start(p2AiTier, resolvedP2Genre, rom.displayName, loadedCoreLabel, rom.crc32);
     return () => {
       p2AiRef.current?.stop();
     };
-  }, [coreStatus, p2AiActive, p2AiTier, resolvedP2Genre, rom.displayName, showP2AiBar]);
+  }, [coreStatus, p2AiActive, p2AiTier, resolvedP2Genre, rom.displayName, loadedCoreLabel, rom.crc32, showP2AiBar]);
 
   const handleRestart = useCallback(() => {
     clearAiTimersAndRelease();
@@ -1064,9 +1067,9 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
                   ? 'bg-[#2E0F0F] border-[#FF3B30] text-[#FF8A80]'
                   : 'bg-[#0E1612] border-[#22362B] text-[#9BC0AA]'
               }`}
-              title="A própria IA estuda o estilo do P1, detecta gênero, distância, lado e projéteis automaticamente"
+              title={`Perfil automático pela ROM: ${rom.displayName}; sistema ${rom.system}; núcleo ativo ${loadedCoreLabel}. A leitura usa nome/identificação registrada da ROM e heurísticas, não decodifica o código interno universalmente.`}
             >
-              AUTO · {P2_GENRE_LABELS[resolvedP2Genre]}
+              AUTO · {P2_GENRE_LABELS[resolvedP2Genre]} · {loadedCoreLabel}
               {p2AiActive
                 ? ` · P1: ${p2AutoState.p1StyleLabel} · ${p2AutoState.strategyLabel} · ${p2AutoState.facing === 'left' ? '←' : '→'} · ${p2AutoState.activeButtonsText}`
                 : ''}
