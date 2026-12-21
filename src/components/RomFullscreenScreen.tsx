@@ -1049,7 +1049,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
               disabled={!p2AiActive}
               onClick={() => flashNotice(p2AiRef.current?.recordCompetitionResult('loss') ?? 'Ative a IA P2 para registrar o resultado.')}
               className="px-2 py-1 rounded-lg bg-[#21120E] border border-[#70402A] text-orange-200 text-[11px] disabled:opacity-40"
-              title="Registra manualmente a derrota do P2 nesta partida; salva estatística anual local por jogo e ajusta as estratégias usadas"
+              title="Registra a derrota do P2 e tenta automaticamente avançar para outro personagem; depende da tela de seleção desta ROM"
             >
               P2 perdeu
             </button>
