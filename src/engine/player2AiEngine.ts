@@ -157,16 +157,16 @@ export function detectRomGenre(
   system: RetroSystemId,
   coreLabel = ''
 ): Exclude<P2GenreProfile, 'auto'> {
-  const t = title.toLowerCase();
+  const t = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ' ');
   // Prioriza beat 'em ups e ação lateral mesmo quando o nome contém um
   // personagem/marca que também aparece em jogos de luta (ex.: X-Men).
   if (
-    /(final\s*fight|streets\s*of\s*rage|bare\s*knuckle|cadillac|dino|tmnt|turtles|sunset\s*riders|double\s*dragon|captain\s*commando|punisher|golden\s*axe|battle\s*circuit|knights?\s*of\s*valour|warriors?\s*of\s*fate|dungeons?\s*(?:&|and)\s*dragons|simpsons|vendetta|violent\s*storm|battletoads|brawl\s*brothers)/i.test(t)
+    /(final\s*fight|ffight(?:u|j|a)?|streets\s*of\s*rage|bare\s*knuckle|cadillac|dino|tmnt|turtles|sunset\s*riders|double\s*dragon|captain\s*commando|punisher|golden\s*axe|battle\s*circuit|knights?\s*of\s*valour|warriors?\s*of\s*fate|dungeons?\s*(?:&|and)\s*dragons|simpsons|vendetta|violent\s*storm|battletoads|brawl\s*brothers)/i.test(t)
   ) {
     return 'arcade_acao';
   }
   if (
-    /(street\s*fighter|ssf2|sf2|sfiii|sfa\d?|sftm|kof|king\s*of\s*fighters|kf2k|mortal\s*kombat|mk\d|fatal\s*fury|rbff|garou|samurai\s*shodown|samsho|art\s*of\s*fighting|\baof\d?|marvel\s*vs|mvsc|msh|xmvsf|darkstalkers|vsav|killer\s*instinct|tekken|virtua\s*fighter|world\s*heroes|\bwh2|\bwhp|last\s*blade|lastblad|guilty\s*gear|power\s*instinct|primal\s*rage|clayfighter|dragon\s*ball\s*(?:z|gt)|yuyu|gundam\s*(?:wing|battle)|waku|jojo|svc|rotd|matrim|kizuna|karnovr)/i.test(t)
+    /(street\s*fighter|ssf2(?:t|x)?|sf2(?:ce|hf|t)?|sfiii(?:2|3)?|sfa\d?|sftm|kof|king\s*of\s*fighters|kf2k|mortal\s*kombat|mk\d|fatal\s*fury|rbff|garou|samurai\s*shodown|samsho|art\s*of\s*fighting|\baof\d?|marvel\s*vs|mvsc|msh|xmvsf|darkstalkers|vsav|killer\s*instinct|tekken|virtua\s*fighter|world\s*heroes|\bwh2|\bwhp|last\s*blade|lastblad|guilty\s*gear|power\s*instinct|primal\s*rage|clayfighter|dragon\s*ball\s*(?:z|gt)|yuyu|gundam\s*(?:wing|battle)|waku|jojo|svc|rotd|matrim|kizuna|karnovr)/i.test(t)
   ) {
     return 'luta';
   }
@@ -183,10 +183,9 @@ export function detectRomGenre(
   // Arcade sem título reconhecível usa controles de ação como fallback; não há
   // leitura semântica universal do código interno de uma ROM.
   if (system === 'arcade') {
-    const normalizedCore = coreLabel.toLowerCase();
-    return /(fbneo|mame|arcade|cps|neo.?geo)/i.test(normalizedCore)
-      ? 'arcade_acao'
-      : 'arcade_acao';
+    // O núcleo confirma plataforma, não a lógica do jogo; fallback neutro de ação.
+    void coreLabel;
+    return 'arcade_acao';
   }
   return 'plataforma_geral';
 }
