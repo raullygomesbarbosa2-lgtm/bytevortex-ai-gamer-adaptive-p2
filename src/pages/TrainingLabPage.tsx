@@ -45,11 +45,10 @@ export const TrainingLabPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">
-            Laboratório de Treinamento (GameTraining)
+            Treino do P2 · arena simulada
           </h1>
           <p className="text-sm text-[#9BB3A5] mt-1">
-            Execute episódios reais de aprendizado por reforço (Q-Learning Bellman), ajuste
-            hiperparâmetros e acompanhe a evolução da recompensa e dos erros táticos.
+            Treina a política P2 por Q-Learning na arena simulada do ByteVortex. Isso não executa nem treina partidas da ROM selecionada.
           </p>
         </div>
 
@@ -73,7 +72,7 @@ export const TrainingLabPage: React.FC = () => {
           <div className="space-y-3 text-xs">
             <div>
               <label htmlFor="train-target-game" className="block text-[#8CA396] mb-1">
-                Perfil de jogo alvo
+                Rótulo do relatório (não muda a arena de treino)
               </label>
               <select
                 id="train-target-game"
@@ -81,9 +80,7 @@ export const TrainingLabPage: React.FC = () => {
                 onChange={(e) => setTargetGame(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-[#101915] border border-[#22362B] text-white"
               >
-                <option value="Calibração Q-Learning Local">
-                  Calibração Q-Learning Local (Sem ROM)
-                </option>
+                <option value="Arena simulada · política P2">Arena simulada · política P2 (sem ROM)</option>
                 {roms.map((r) => (
                   <option key={r.id} value={r.displayName}>
                     Biblioteca: {r.displayName}
@@ -190,10 +187,10 @@ export const TrainingLabPage: React.FC = () => {
             <div>
               <h2 className="text-base font-semibold text-white flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-[#39FF14]" />
-                Curva Real de Recompensa por Episódio
+                Curva de recompensa do sparring simulado
               </h2>
               <p className="text-xs text-[#8CA396]">
-                Últimos {recent.length} episódio(s) simulados na física local da arena
+                Últimos {recent.length} episódios de sparring na arena simulada (não são partidas de ROM)
               </p>
             </div>
             <div className="flex items-center gap-5 font-mono text-xs tabular-nums">
@@ -234,7 +231,7 @@ export const TrainingLabPage: React.FC = () => {
           </div>
 
           <div className="space-y-2 border-t border-[#16231C] pt-4 text-xs">
-            <p className="font-semibold text-white">Estratégias gravadas por jogo</p>
+            <p className="font-semibold text-white">Resumo do treino simulado</p>
             <div className="space-y-1.5">
               {Object.entries(aiMemory.gameStrategies).map(([game, note]) => (
                 <div
@@ -252,12 +249,11 @@ export const TrainingLabPage: React.FC = () => {
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold text-white">
-          Análise de Erros e Desempenho por Episódio
+          Resultados por episódio de sparring simulado
         </h2>
         {recent.length === 0 ? (
           <p className="text-sm text-[#8CA396]">
-            Nenhum episódio executado ainda. Clique em +5, +20 ou +50 episódios acima para iniciar o
-            aprendizado progressivo.
+            Nenhum episódio de arena simulada executado ainda. Os resultados não comprovam desempenho em Street Fighter, KOF ou outras ROMs.
           </p>
         ) : (
           <div className="rounded-xl border border-[#192820] bg-[#0B110E] overflow-x-auto">
@@ -269,7 +265,7 @@ export const TrainingLabPage: React.FC = () => {
                   <th className="py-3 px-4 text-right">Recompensa</th>
                   <th className="py-3 px-4 text-right">Dano (F/S)</th>
                   <th className="py-3 px-4 text-right">Defesas</th>
-                  <th className="py-3 px-4">Diagnóstico da Training AI</th>
+                  <th className="py-3 px-4">Diagnóstico do P2 na arena simulada</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#142019]">
