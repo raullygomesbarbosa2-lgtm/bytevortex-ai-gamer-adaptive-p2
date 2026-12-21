@@ -150,7 +150,7 @@ export const RomFullscreenScreen: React.FC<RomFullscreenScreenProps> = ({
   // IA 100% AUTÔNOMA jogando como Player 2 (P1 = Você | P2 = Estratégia ULTRA ÔMEGA)
   const showP2AiBar = mode === 'partner_ai' || isOfficialChampionship;
   const [p2AiActive, setP2AiActive] = useState(false);
-  const [p2AiTier, setP2AiTier] = useState<P2AiTier>('omega');
+  const [p2AiTier, setP2AiTier] = useState<P2AiTier>('competitivo');
   const [p2AutoState, setP2AutoState] = useState<P2AutoState>({
     facing: 'left',
     distance: 'medio',
