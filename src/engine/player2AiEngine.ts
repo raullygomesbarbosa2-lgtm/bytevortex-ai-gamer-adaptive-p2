@@ -79,7 +79,7 @@ type CompetitionRecord = {
 const DEFAULT_COMPETITION_RECORD: CompetitionRecord = { wins: 0, losses: 0, byStrategy: {}, seasons: {}, recent: [] };
 const COMPETITION_PREFIX = 'bytevortex_p2_competition_v1';
 
-function makeGameScope(genre: Exclude<P2GenreProfile, 'auto'>, gameTitle: string): string {
+function makeGameScope(genre: Exclude<P2GenreProfile, 'auto'>, gameTitle: string, coreLabel = '', romSignature = ''): string {
   const slug = gameTitle
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -87,7 +87,9 @@ function makeGameScope(genre: Exclude<P2GenreProfile, 'auto'>, gameTitle: string
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 48);
-  return `${genre}_${slug || 'jogo'}`;
+  const core = coreLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+  const signature = romSignature.toLowerCase().replace(/[^a-f0-9]/g, '').slice(0, 8);
+  return `${genre}_${slug || 'jogo'}${core ? `_${core}` : ''}${signature ? `_${signature}` : ''}`;
 }
 
 function loadCompetitionRecord(scope: string): CompetitionRecord {
@@ -150,30 +152,42 @@ export const P2_STRATEGY_LABELS: Record<P2StrategyId, string> = {
   fechar_tela: 'Caça Total',
 };
 
-export function detectRomGenre(title: string, system: RetroSystemId): Exclude<P2GenreProfile, 'auto'> {
+export function detectRomGenre(
+  title: string,
+  system: RetroSystemId,
+  coreLabel = ''
+): Exclude<P2GenreProfile, 'auto'> {
   const t = title.toLowerCase();
+  // Prioriza beat 'em ups e ação lateral mesmo quando o nome contém um
+  // personagem/marca que também aparece em jogos de luta (ex.: X-Men).
   if (
-    /(street\s*fighter|ssf2|sf2|sfiii|sfa\d?|sftm|kof|king\s*of\s*fighters|kf2k|mortal\s*kombat|mk\d|fatal\s*fury|rbff|garou|samurai\s*shodown|samsho|art\s*of\s*fighting|\baof\d?|marvel|mvsc|msh|xmvsf|x-?men|darkstalkers|vsav|killer\s*instinct|tekken|virtua|world\s*heroes|\bwh2|\bwhp|last\s*blade|lastblad|guilty|power\s*instinct|primal\s*rage|clayfighter|dragon\s*ball|yuyu|gundam|waku|jojo|svc|rotd|matrim|kizuna|karnovr)/i.test(
-      t
-    )
-  ) {
-    return 'luta';
-  }
-  if (
-    /(metal\s*slug|mslug|contra|final\s*fight|streets\s*of\s*rage|bare\s*knuckle|cadillac|dino|tmnt|turtles|sunset\s*riders|double\s*dragon|captain\s*commando|punisher|alien|golden\s*axe|shock\s*troopers|r-?type|gradius|raiden|dodonpachi|194\d|aero\s*fighters|strikers|gunstar|mega\s*man)/i.test(
-      t
-    )
+    /(final\s*fight|streets\s*of\s*rage|bare\s*knuckle|cadillac|dino|tmnt|turtles|sunset\s*riders|double\s*dragon|captain\s*commando|punisher|golden\s*axe|battle\s*circuit|knights?\s*of\s*valour|warriors?\s*of\s*fate|dungeons?\s*(?:&|and)\s*dragons|simpsons|vendetta|violent\s*storm|battletoads|brawl\s*brothers)/i.test(t)
   ) {
     return 'arcade_acao';
   }
   if (
-    /(fifa|iss|superstar|soccer|futebol|pes|nba|jam|nfl|top\s*gear|mario\s*kart|f-?zero|outrun|rad\s*racer|rock\s*n\s*roll|micro\s*machines|windjammers|tennis|baseball|racing|rally|drift|gran|indy|speed)/i.test(
-      t
-    )
+    /(street\s*fighter|ssf2|sf2|sfiii|sfa\d?|sftm|kof|king\s*of\s*fighters|kf2k|mortal\s*kombat|mk\d|fatal\s*fury|rbff|garou|samurai\s*shodown|samsho|art\s*of\s*fighting|\baof\d?|marvel\s*vs|mvsc|msh|xmvsf|darkstalkers|vsav|killer\s*instinct|tekken|virtua\s*fighter|world\s*heroes|\bwh2|\bwhp|last\s*blade|lastblad|guilty\s*gear|power\s*instinct|primal\s*rage|clayfighter|dragon\s*ball\s*(?:z|gt)|yuyu|gundam\s*(?:wing|battle)|waku|jojo|svc|rotd|matrim|kizuna|karnovr)/i.test(t)
+  ) {
+    return 'luta';
+  }
+  if (
+    /(metal\s*slug|mslug|contra|shock\s*troopers|r-?type|gradius|raiden|dodonpachi|194\d|aero\s*fighters|strikers|gunstar|mega\s*man)/i.test(t)
+  ) {
+    return 'arcade_acao';
+  }
+  if (
+    /(fifa|iss|superstar|soccer|futebol|pes|nba|jam|nfl|top\s*gear|mario\s*kart|f-?zero|outrun|rad\s*racer|rock\s*n\s*roll|micro\s*machines|windjammers|tennis|baseball|racing|rally|drift|gran|indy|speed)/i.test(t)
   ) {
     return 'esporte_corrida';
   }
-  if (system === 'arcade') return 'luta';
+  // Arcade sem título reconhecível usa controles de ação como fallback; não há
+  // leitura semântica universal do código interno de uma ROM.
+  if (system === 'arcade') {
+    const normalizedCore = coreLabel.toLowerCase();
+    return /(fbneo|mame|arcade|cps|neo.?geo)/i.test(normalizedCore)
+      ? 'arcade_acao'
+      : 'arcade_acao';
+  }
   return 'plataforma_geral';
 }
 
@@ -1342,7 +1356,9 @@ export class Player2AiController {
   public start(
     tier: P2AiTier,
     resolvedGenre: Exclude<P2GenreProfile, 'auto'> = 'luta',
-    gameTitle = 'Jogo retrô'
+    gameTitle = 'Jogo retrô',
+    coreLabel = '',
+    romSignature = ''
   ): void {
     this.stop();
     this.vision.reset();
@@ -1351,7 +1367,7 @@ export class Player2AiController {
     this.lastP1HorizontalDirection = null;
     this.lastP1HorizontalAt = 0;
     this.activeGenre = resolvedGenre;
-    this.activeGameScope = makeGameScope(resolvedGenre, gameTitle);
+    this.activeGameScope = makeGameScope(resolvedGenre, gameTitle, coreLabel, romSignature);
     this.activeDistance = 'medio';
     this.activeStrategy = 'fechar_tela';
     this.currentPriority = 0;
