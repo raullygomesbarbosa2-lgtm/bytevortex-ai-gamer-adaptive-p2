@@ -331,11 +331,13 @@ export function runReinforcementTrainingBatch(
       if (ticks % decisionStride === 0) {
         const visionP1 = analyzeFrameWithGameVision(null, sim, 'p1');
         const visionP2 = analyzeFrameWithGameVision(null, sim, 'p2');
-        const decisionP1 = decideActionWithGameBrain(visionP1, memory, 'training', 'competitivo', 'p1');
-        const decisionP2 = decideActionWithGameBrain(visionP2, memory, 'champion', opponentDifficulty, 'p2');
+        // A política aprendida é a do P2, que corresponde ao agente adversário.
+        // P1 atua como sparring controlado com a dificuldade escolhida.
+        const decisionP1 = decideActionWithGameBrain(visionP1, memory, 'champion', opponentDifficulty, 'p1');
+        const decisionP2 = decideActionWithGameBrain(visionP2, memory, 'training', 'competitivo', 'p2');
 
-        prevStateKey = visionP1.stateKey;
-        prevAction = decisionP1.action;
+        prevStateKey = visionP2.stateKey;
+        prevAction = decisionP2.action;
         currentP1Buttons = translateActionToButtons(decisionP1.action, sim.p1.facing);
         currentP2Buttons = translateActionToButtons(decisionP2.action, sim.p2.facing);
       }
@@ -343,22 +345,23 @@ export function runReinforcementTrainingBatch(
       const ev = stepArenaTick(sim, currentP1Buttons, currentP2Buttons);
 
       let stepReward = -0.02;
-      if (ev.p1HitP2 > 0) stepReward += ev.p1HitP2 * 0.45;
-      if (ev.p2HitP1 > 0) stepReward -= ev.p2HitP1 * 0.4;
-      if (ev.p1Blocked) stepReward += 2.2;
-      if (ev.roundEnded === 'p1') stepReward += 35;
-      if (ev.roundEnded === 'p2') stepReward -= 30;
+      // Recompensa na perspectiva do P2 que está sendo treinado.
+      if (ev.p2HitP1 > 0) stepReward += ev.p2HitP1 * 0.45;
+      if (ev.p1HitP2 > 0) stepReward -= ev.p1HitP2 * 0.4;
+      if (ev.p2Blocked) stepReward += 2.2;
+      if (ev.roundEnded === 'p2') stepReward += 35;
+      if (ev.roundEnded === 'p1') stepReward -= 30;
       totalReward += stepReward;
 
       if (prevStateKey && (ticks % decisionStride === decisionStride - 1 || ev.roundEnded !== null)) {
-        const nextVision = analyzeFrameWithGameVision(null, sim, 'p1');
+        const nextVision = analyzeFrameWithGameVision(null, sim, 'p2');
         applyBellmanUpdate(memory, prevStateKey, prevAction, stepReward, nextVision.stateKey);
       }
 
       ticks++;
     }
 
-    const won = sim.p1.hp > sim.p2.hp;
+    const won = sim.p2.hp > sim.p1.hp;
     const draw = sim.p1.hp === sim.p2.hp;
     memory.totalEpisodes += 1;
     if (won) memory.wins += 1;
@@ -367,10 +370,10 @@ export function runReinforcementTrainingBatch(
 
     let primaryError = 'Boa execução tática no episódio';
     if (!won) {
-      if (sim.p1.guardsSuccessful === 0 && sim.p1.damageTakenTotal > 50) {
-        primaryError = 'Defesa insuficiente sob pressão; aumentar peso de GUARD/COUNTER';
-      } else if (sim.p1.damageDealtTotal < 25) {
-        primaryError = 'Baixa conversão ofensiva; melhorar aproximação e janela de golpe';
+      if (sim.p2.guardsSuccessful === 0 && sim.p2.damageTakenTotal > 50) {
+        primaryError = 'P2: defesa insuficiente sob pressão; reforçar GUARD/COUNTER';
+      } else if (sim.p2.damageDealtTotal < 25) {
+        primaryError = 'P2: baixa conversão ofensiva; melhorar aproximação e janela de golpe';
       } else {
         primaryError = 'Trocas desfavoráveis no fim do round; otimizar gestão de energia';
       }
@@ -381,10 +384,10 @@ export function runReinforcementTrainingBatch(
       timestamp: new Date().toISOString(),
       totalReward: Math.round(totalReward * 10) / 10,
       won,
-      damageDealt: sim.p1.damageDealtTotal,
-      damageTaken: sim.p1.damageTakenTotal,
-      combosLanded: sim.p1.combosLanded,
-      guardsSuccessful: sim.p1.guardsSuccessful,
+      damageDealt: sim.p2.damageDealtTotal,
+      damageTaken: sim.p2.damageTakenTotal,
+      combosLanded: sim.p2.combosLanded,
+      guardsSuccessful: sim.p2.guardsSuccessful,
       epsilonUsed: Math.round(memory.epsilon * 1000) / 1000,
       primaryError,
     };
@@ -395,7 +398,7 @@ export function runReinforcementTrainingBatch(
 
   const winPct = memory.totalEpisodes > 0 ? Math.round((memory.wins / memory.totalEpisodes) * 100) : 0;
   memory.gameStrategies[targetGameTitle] =
-    `${Object.keys(memory.qTable).length} estados mapeados em Q-Table após ${memory.totalEpisodes} episódios (${winPct}% taxa de vitória em treino).`;
+    `Arena simulada (não ROM): política P2 com ${Object.keys(memory.qTable).length} estados Q após ${memory.totalEpisodes} episódios (${winPct}% de vitórias do P2 no sparring).`;
   memory.lastUpdated = new Date().toISOString();
 
   return memory;
