@@ -572,7 +572,7 @@ export class Player2AiController {
   private matchResultRecorded = false;
   private lastMoveLabel = 'IA Mestre pronta (Auto-Estratégia)';
 
-  private activeTier: P2AiTier = 'omega';
+  private activeTier: P2AiTier = 'competitivo';
   private activeFacing: P2Facing = 'left'; // 100% automático (P2 na Direita atacando para ←)
   private activeGenre: Exclude<P2GenreProfile, 'auto'> = 'luta';
   private activeGameScope = 'luta_jogo';
@@ -1451,7 +1451,7 @@ export class Player2AiController {
   }
 
   public start(
-    tier: P2AiTier,
+    tier: P2AiTier = 'competitivo',
     resolvedGenre: Exclude<P2GenreProfile, 'auto'> = 'luta',
     gameTitle = 'Jogo retrô',
     coreLabel = '',
